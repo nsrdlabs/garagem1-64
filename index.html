@@ -258,117 +258,139 @@
         .sub-tab-btn.active { color: var(--hw-yellow); background: rgba(250, 204, 21, 0.05); }
         .sub-tab-btn:active { transform: scale(0.98); }
 
-        #lightbox { 
-            display: none; 
-            position: fixed; 
-            inset: 0; 
-            z-index: 6000; 
-            background: #000; 
-            align-items: center; 
+        /* ====== LIGHTBOX MELHORADO ====== */
+        #lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(20px);
+            align-items: center;
             justify-content: center;
+            flex-direction: column;
         }
-        #lightboxImg { 
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+        #lightbox.active {
+            display: flex;
         }
-        .lightbox-close { 
-            position: absolute; 
-            top: 20px; 
-            right: 20px; 
-            background: rgba(0,0,0,0.6); 
-            width: 44px; 
-            height: 44px; 
-            border-radius: 50%; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            color: white; 
-            z-index: 20; 
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.15);
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            z-index: 20;
             cursor: pointer;
-            font-size: 24px;
+            font-size: 28px;
             transition: all 0.2s;
-            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 255, 255, 0.3);
         }
         .lightbox-close:hover {
-            background: rgba(255,255,255,0.3);
+            background: rgba(250, 204, 21, 0.4);
+            border-color: var(--hw-yellow);
             transform: scale(1.1);
         }
-        .nav-arrow { 
-            position: absolute; 
-            top: 50%; 
-            transform: translateY(-50%); 
-            background: rgba(0,0,0,0.5); 
-            width: 50px; 
-            height: 50px; 
-            border-radius: 50%; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            color: white; 
-            font-size: 28px; 
-            z-index: 20; 
-            cursor: pointer;
-            transition: all 0.2s;
-            backdrop-filter: blur(10px);
+        .lightbox-img {
+            max-width: 95%;
+            max-height: 75vh;
+            object-fit: contain;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
         }
-        .nav-arrow:hover {
-            background: rgba(250, 204, 21, 0.6);
-            transform: translateY(-50%) scale(1.1);
-        }
-        .arrow-left { left: 15px; }
-        .arrow-right { right: 15px; }
-        
-        .lightbox-title {
+        .lightbox-nav {
             position: absolute;
-            bottom: 30px;
-            left: 0;
-            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 32px;
+            z-index: 20;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            user-select: none;
+            box-shadow: 0 0 30px rgba(250, 204, 21, 0.1);
+        }
+        .lightbox-nav:hover {
+            background: rgba(250, 204, 21, 0.3);
+            border-color: var(--hw-yellow);
+            transform: translateY(-50%) scale(1.15);
+            box-shadow: 0 0 40px rgba(250, 204, 21, 0.3);
+        }
+        .lightbox-nav:active {
+            transform: translateY(-50%) scale(0.95);
+        }
+        .lightbox-nav-left { 
+            left: 20px; 
+        }
+        .lightbox-nav-right { 
+            right: 20px; 
+        }
+        .lightbox-nav-left::before {
+            content: "◀";
+            font-size: 28px;
+            filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.3));
+        }
+        .lightbox-nav-right::before {
+            content: "▶";
+            font-size: 28px;
+            filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.3));
+        }
+        .lightbox-info {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
             text-align: center;
-            background: rgba(0,0,0,0.7);
-            backdrop-filter: blur(15px);
-            padding: 14px 24px;
-            border-radius: 0;
-            width: 100%;
-            font-size: 18px;
+            color: white;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            padding: 12px 28px;
+            border-radius: 40px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            max-width: 90%;
+        }
+        .lightbox-modelo {
+            font-size: 16px;
             font-weight: 900;
             text-transform: uppercase;
-            letter-spacing: 2px;
             color: var(--hw-yellow);
-            font-family: 'Archivo Black', sans-serif;
-            border-top: 1px solid rgba(250, 204, 21, 0.3);
-            border-bottom: 1px solid rgba(250, 204, 21, 0.3);
-            z-index: 15;
         }
-        
-        .lightbox-category {
-            position: absolute;
-            bottom: 90px;
-            left: 0;
-            right: 0;
-            text-align: center;
+        .lightbox-categoria {
             font-size: 12px;
+            color: #a1a1aa;
+            margin-top: 2px;
+        }
+        .lightbox-counter {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 14px;
             font-weight: 700;
-            text-transform: uppercase;
-            color: rgba(255,255,255,0.8);
-            letter-spacing: 1px;
-            z-index: 15;
-            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+            padding: 8px 16px;
+            border-radius: 20px;
+            z-index: 20;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
-        
-        body.modo-claro .lightbox-category {
-            color: rgba(0,0,0,0.7);
-        }
-        
-        body.modo-claro .lightbox-title {
-            background: rgba(255,255,255,0.9);
-            color: #000;
-            border-color: var(--hw-yellow);
-        }
-        
         #lightboxActionArea {
             position: absolute;
-            bottom: 120px;
+            bottom: 100px;
             left: 0;
             right: 0;
             padding: 0 20px;
@@ -376,7 +398,6 @@
             margin: 0 auto;
             z-index: 20;
         }
-        
         #lightboxActionArea button {
             background: var(--hw-yellow);
             color: #000;
@@ -391,9 +412,132 @@
             cursor: pointer;
             transition: all 0.2s;
         }
-        
         #lightboxActionArea button:active {
             transform: scale(0.96);
+        }
+
+        /* Modo claro para lightbox */
+        body.modo-claro .lightbox-close {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: rgba(0, 0, 0, 0.3);
+            color: #000;
+        }
+        body.modo-claro .lightbox-close:hover {
+            background: rgba(250, 204, 21, 0.5);
+            border-color: var(--hw-yellow);
+        }
+        body.modo-claro .lightbox-nav {
+            background: rgba(255, 255, 255, 0.8);
+            border-color: rgba(0, 0, 0, 0.2);
+            color: #000;
+        }
+        body.modo-claro .lightbox-nav:hover {
+            background: var(--hw-yellow);
+            border-color: var(--hw-yellow);
+        }
+        body.modo-claro .lightbox-info {
+            background: rgba(255, 255, 255, 0.9);
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+        body.modo-claro .lightbox-modelo {
+            color: #000;
+        }
+        body.modo-claro .lightbox-categoria {
+            color: #52525b;
+        }
+        body.modo-claro .lightbox-counter {
+            background: rgba(255, 255, 255, 0.9);
+            color: #000;
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        /* Responsivo lightbox */
+        @media (max-width: 768px) {
+            .lightbox-nav {
+                width: 50px;
+                height: 50px;
+                font-size: 24px;
+            }
+            .lightbox-nav-left { 
+                left: 10px; 
+            }
+            .lightbox-nav-right { 
+                right: 10px; 
+            }
+            .lightbox-nav-left::before,
+            .lightbox-nav-right::before {
+                font-size: 22px;
+            }
+            .lightbox-close {
+                width: 44px;
+                height: 44px;
+                font-size: 24px;
+                top: 15px;
+                right: 15px;
+            }
+            .lightbox-img { 
+                max-height: 65vh; 
+            }
+            .lightbox-counter {
+                font-size: 12px;
+                padding: 6px 14px;
+                top: 15px;
+                left: 15px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .lightbox-nav {
+                width: 55px;
+                height: 55px;
+                font-size: 28px;
+                background: rgba(0, 0, 0, 0.8);
+                border-width: 2px;
+            }
+            .lightbox-nav-left { 
+                left: 8px; 
+            }
+            .lightbox-nav-right { 
+                right: 8px; 
+            }
+            .lightbox-nav-left::before,
+            .lightbox-nav-right::before {
+                font-size: 26px;
+            }
+            .lightbox-modelo { font-size: 14px; }
+            .lightbox-close { 
+                width: 44px; 
+                height: 44px; 
+                font-size: 22px; 
+                top: 12px; 
+                right: 12px; 
+            }
+            .lightbox-img { 
+                max-height: 60vh; 
+            }
+            .lightbox-counter {
+                font-size: 11px;
+                padding: 5px 12px;
+                top: 12px;
+                left: 12px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .lightbox-nav {
+                width: 48px;
+                height: 48px;
+            }
+            .lightbox-nav-left { 
+                left: 5px; 
+            }
+            .lightbox-nav-right { 
+                right: 5px; 
+            }
+            .lightbox-nav-left::before,
+            .lightbox-nav-right::before {
+                font-size: 22px;
+            }
         }
 
         .suggestions-box { background: #121214; border: 1px solid #27272a; border-radius: 20px; margin-top: 8px; max-height: 300px; overflow-y: auto; display: none; position: absolute; width: 100%; z-index: 2000; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
@@ -1571,6 +1715,9 @@
                         <button onclick="compartilharWhatsApp()" class="w-full bg-[#25D366] text-white font-racing py-3 rounded-2xl text-sm uppercase italic shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
                             <span class="text-xl">💬</span> COMPARTILHAR NO WHATSAPP
                         </button>
+                        <button onclick="copiarLinkColecao()" class="w-full bg-zinc-700 hover:bg-zinc-600 text-white font-racing py-3 rounded-2xl text-sm uppercase italic shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
+                            <span class="text-xl">📋</span> COPIAR LINK DA COLEÇÃO
+                        </button>
                     </div>
                     
                     <div class="flex justify-end">
@@ -1655,13 +1802,17 @@
         </div>
     </div>
 
+    <!-- ====== LIGHTBOX ====== -->
     <div id="lightbox">
         <div class="lightbox-close" onclick="closeLightbox()">✕</div>
-        <button class="nav-arrow arrow-left" onclick="changeLightboxImg(-1)">‹</button>
+        <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
+        <div class="lightbox-nav lightbox-nav-left" onclick="event.stopPropagation(); changeLightboxImg(-1)"></div>
         <img id="lightboxImg" src="">
-        <button class="nav-arrow arrow-right" onclick="changeLightboxImg(1)">›</button>
-        <div class="lightbox-title" id="lightboxTitle"></div>
-        <div class="lightbox-category" id="lightboxCategory"></div>
+        <div class="lightbox-nav lightbox-nav-right" onclick="event.stopPropagation(); changeLightboxImg(1)"></div>
+        <div class="lightbox-info">
+            <div class="lightbox-modelo" id="lightboxModelo">-</div>
+            <div class="lightbox-categoria" id="lightboxCategoria">-</div>
+        </div>
         <div id="lightboxActionArea"></div>
     </div>
 
@@ -1854,6 +2005,68 @@
             const keys = Object.keys(localStorage);
             keys.forEach(key => { if (key.startsWith('cache_')) localStorage.removeItem(key); });
         }
+
+        // ========== FUNÇÃO COPIAR LINK ==========
+        window.copiarLinkColecao = async function() {
+            const user = auth.currentUser;
+            if (!user) {
+                showToast("Faça login primeiro!", "⚠️");
+                return;
+            }
+            if (todosCarros.length === 0) {
+                showToast("Sua garagem está vazia!", "⚠️");
+                return;
+            }
+            
+            const btn = document.activeElement;
+            const textoOriginal = btn ? btn.innerHTML : 'Copiar Link';
+            
+            try {
+                const perfilRef = doc(db, "perfis", user.uid);
+                const perfilDoc = await getDoc(perfilRef);
+                const displayName = perfilDoc.exists() ? perfilDoc.data().displayName : "Colecionador";
+                const totalUnidades = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
+                const carrosPublicos = todosCarros.map(c => ({
+                    model: c.model,
+                    series: c.series || '',
+                    category: c.category,
+                    qty: c.qty || 1,
+                    photo: c.photo
+                }));
+                
+                const publicRef = doc(db, "publicCollections", user.uid);
+                await setDoc(publicRef, {
+                    displayName: displayName,
+                    totalCarros: todosCarros.length,
+                    totalUnidades: totalUnidades,
+                    carros: carrosPublicos,
+                    updatedAt: Date.now()
+                });
+                
+                const link = `https://garagem164.github.io/garagem1-64/colecao.html?uid=${user.uid}`;
+                
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(link);
+                    showToast("✅ Link copiado! Compartilhe com seus amigos.", "📋");
+                } else {
+                    const textarea = document.createElement('textarea');
+                    textarea.value = link;
+                    textarea.style.position = 'fixed';
+                    textarea.style.top = '-1000px';
+                    textarea.style.left = '-1000px';
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                    showToast("✅ Link copiado! Compartilhe com seus amigos.", "📋");
+                }
+                
+                vibrate();
+            } catch (error) {
+                console.error("Erro ao copiar link:", error);
+                showToast("❌ Erro ao copiar link. Tente novamente.", "❌");
+            }
+        };
 
         // ========== FUNÇÕES DE CÂMERA E GALERIA ==========
         
@@ -2167,9 +2380,7 @@
                     "📱 DICA PARA COPIAR A IMAGEM!", 
                     "📸 Para adicionar a imagem:\n\n1. Toque e segure na imagem desejada\n2. Escolha 'COPIAR IMAGEM'\n3. Volte ao app e cole a imagem\n\n💡 Se não funcionar, use 'BAIXAR IMAGEM' e depois clique em 'GALERIA'",
                     () => {
-                        // Usa window.open normal em vez de intent
                         window.open(googleImagesUrl, '_blank');
-                        // Mostra toast após abrir o Google
                         setTimeout(() => {
                             showToast("📸 Após copiar a imagem, volte ao app e cole aqui!", "💡");
                         }, 1000);
@@ -2672,20 +2883,9 @@
             }
             
             renderAlbum();
-            
-            if (document.getElementById('lightbox').style.display === 'flex' && currentLightboxType === 'garage') {
-                if (window.listaFiltradaAtual && window.listaFiltradaAtual.length > 0) {
-                    currentListForLightbox = window.listaFiltradaAtual;
-                    if (lightboxIndex >= currentListForLightbox.length) {
-                        lightboxIndex = currentListForLightbox.length - 1;
-                    }
-                    if (lightboxIndex < 0) lightboxIndex = 0;
-                    updateLightbox();
-                }
-            }
         }
 
-        // ====== FUNÇÃO OPEN LIGHTBOX ======
+        // ====== FUNÇÃO OPEN LIGHTBOX ATUALIZADA ======
         window.openLightbox = function(index, listType) {
             currentLightboxType = listType;
             
@@ -2728,19 +2928,30 @@
             
             if (currentListForLightbox.length > 0) {
                 updateLightbox();
-                document.getElementById('lightbox').style.display = 'flex';
+                document.getElementById('lightbox').classList.add('active');
+                document.body.style.overflow = 'hidden';
             } else {
                 showToast("Nenhum carro encontrado", "⚠️");
             }
         };
-        
-        window.closeLightbox = function() { document.getElementById('lightbox').style.display = 'none'; };
-        
+
+        window.closeLightbox = function() { 
+            document.getElementById('lightbox').classList.remove('active');
+            document.body.style.overflow = '';
+        };
+
         window.changeLightboxImg = function(dir) { 
             if(currentListForLightbox.length === 0) return; 
             lightboxIndex = (lightboxIndex + dir + currentListForLightbox.length) % currentListForLightbox.length; 
             updateLightbox(); 
         };
+
+        // Fechar com tecla ESC e navegação com setas
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeLightbox();
+            if (e.key === 'ArrowLeft') changeLightboxImg(-1);
+            if (e.key === 'ArrowRight') changeLightboxImg(1);
+        });
 
         function updateLightbox() {
             if (!currentListForLightbox || currentListForLightbox.length === 0 || lightboxIndex >= currentListForLightbox.length) {
@@ -2758,8 +2969,10 @@
                 return;
             }
             document.getElementById('lightboxImg').src = car.photo;
-            document.getElementById('lightboxTitle').innerHTML = car.model || 'Modelo não informado';
-            document.getElementById('lightboxCategory').innerHTML = car.category || '';
+            document.getElementById('lightboxModelo').innerHTML = car.model || 'Modelo não informado';
+            document.getElementById('lightboxCategoria').innerHTML = `${car.category || ''}${car.series ? ` • ${car.series}` : ''}`;
+            document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${currentListForLightbox.length}`;
+            
             const actionArea = document.getElementById('lightboxActionArea');
             if (currentLightboxType === 'meus') {
                 actionArea.innerHTML = `<button onclick="toggleNegotiable('${car.id}', ${car.negotiable})" class="w-full py-5 rounded-2xl font-racing uppercase italic shadow-2xl ${car.negotiable ? 'bg-red-600 text-white' : 'bg-emerald-500 text-black'} active:scale-95 transition-all">${car.negotiable ? 'Remover Oferta' : 'Ofertar na Rede'}</button>`;
@@ -2774,7 +2987,7 @@
             vibrate();
             const index = todosCarros.findIndex(c => c.id === id);
             if (index !== -1) { todosCarros[index].negotiable = !s; renderGaragemPaginada(); }
-            if (document.getElementById('lightbox').style.display === 'flex') { 
+            if (document.getElementById('lightbox').classList.contains('active')) { 
                 const idx = currentListForLightbox.findIndex(c => c.id === id); 
                 if (idx !== -1) { currentListForLightbox[idx].negotiable = !s; updateLightbox(); } 
             }
