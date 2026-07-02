@@ -1422,10 +1422,10 @@
                 📁 SELECIONAR IMAGEM DA GALERIA
             </button>
             <div class="instrucoes-adicionais text-center mt-2 p-3 bg-zinc-800/30 rounded-xl">
-                <p class="text-[8px] text-yellow-400 font-black mb-2">⚠️ PARA APK (APP INSTALADO):</p>
-                <p class="text-[7px] text-zinc-400">1. Toque e segure na imagem no Google → "Baixar imagem"</p>
-                <p class="text-[7px] text-zinc-400">2. Volte ao app e clique em "SELECIONAR IMAGEM DA GALERIA"</p>
-                <p class="text-[7px] text-zinc-400">3. Escolha a imagem baixada na galeria</p>
+                <p class="text-[8px] text-yellow-400 font-black mb-2">⚠️ DICA PARA COPIAR A IMAGEM:</p>
+                <p class="text-[7px] text-zinc-400">1. Toque e segure na imagem no Google → "Copiar imagem"</p>
+                <p class="text-[7px] text-zinc-400">2. Volte ao app e cole a imagem aqui</p>
+                <p class="text-[7px] text-zinc-400">3. Se não funcionar, use "Baixar imagem" e depois "GALERIA"</p>
                 <p class="text-[7px] text-emerald-500/70 mt-2">⚡ A imagem será comprimida para ~40-70KB (economiza 90% de espaço!)</p>
             </div>
         </div>
@@ -2158,35 +2158,38 @@
                 document.getElementById('hwModel').focus();
                 return;
             }
+            
             const termoPesquisa = encodeURIComponent(`${modelo} hot wheels`);
             const googleImagesUrl = `https://www.google.com/search?q=${termoPesquisa}&tbm=isch&hl=pt-BR`;
+            
             if (isRunningInWebView()) {
                 customConfirm(
-                    "📱 DICA PARA APK!", 
-                    "Para adicionar a imagem:\n\n1. Toque e segure na imagem desejada\n2. Escolha 'BAIXAR IMAGEM' ou 'SALVAR IMAGEM'\n3. Volte ao app e clique em 'GALERIA'",
+                    "📱 DICA PARA COPIAR A IMAGEM!", 
+                    "📸 Para adicionar a imagem:\n\n1. Toque e segure na imagem desejada\n2. Escolha 'COPIAR IMAGEM'\n3. Volte ao app e cole a imagem\n\n💡 Se não funcionar, use 'BAIXAR IMAGEM' e depois clique em 'GALERIA'",
                     () => {
-                        abrirNavegadorExterno(googleImagesUrl);
+                        // Usa window.open normal em vez de intent
+                        window.open(googleImagesUrl, '_blank');
+                        // Mostra toast após abrir o Google
                         setTimeout(() => {
-                            if (!document.hidden) {
-                                showToast("💡 Lembre-se: Baixe a imagem e use a galeria!", "📸");
-                            }
-                        }, 5000);
+                            showToast("📸 Após copiar a imagem, volte ao app e cole aqui!", "💡");
+                        }, 1000);
                     }
                 );
             } else {
-                abrirNavegadorExterno(googleImagesUrl);
+                window.open(googleImagesUrl, '_blank');
                 configurarListenerRetorno();
             }
         };
 
         function configurarListenerRetorno() {
             let jaChamou = false;
+            
             const handleVisibilityChange = () => {
                 if (!document.hidden && !jaChamou) {
                     jaChamou = true;
                     setTimeout(() => {
                         if (isRunningInWebView()) {
-                            showToast("Use o botão 'GALERIA' para adicionar a imagem baixada", "📁");
+                            showToast("💡 Use o botão 'COPIAR IMAGEM' no Google ou 'GALERIA' para adicionar a imagem baixada", "📸");
                         } else {
                             abrirModalColarImagem();
                         }
@@ -2194,7 +2197,9 @@
                     document.removeEventListener('visibilitychange', handleVisibilityChange);
                 }
             };
+            
             document.addEventListener('visibilitychange', handleVisibilityChange);
+            
             setTimeout(() => {
                 document.removeEventListener('visibilitychange', handleVisibilityChange);
             }, 10 * 60 * 1000);
@@ -2207,12 +2212,15 @@
                 const pasteInput = document.getElementById('pasteInput');
                 if (pasteInput) pasteInput.value = '';
                 pendingPasteImage = null;
+                
                 const pasteArea = document.getElementById('pasteArea');
                 if (pasteArea) {
                     const oldPreview = pasteArea.querySelector('.preview-img');
                     if (oldPreview) oldPreview.remove();
                 }
+                
                 showToast("Cole a imagem copiada do Google!", "📋");
+                
                 setTimeout(() => {
                     focusPasteInput();
                 }, 300);
@@ -2249,6 +2257,7 @@
                     showToast("Por favor, copie uma imagem", "⚠️");
                 });
             }
+            
             document.addEventListener('paste', async (e) => {
                 const modal = document.getElementById('pasteImageModal');
                 if (modal && modal.style.display === 'flex') {
@@ -2269,31 +2278,39 @@
         
         async function processPastedImage(blob) {
             showToast("Comprimindo imagem...", "🔄");
+            
             if (blob.size > 5 * 1024 * 1024) {
                 showToast("Imagem muito grande! Máximo 5MB.", "⚠️");
                 return;
             }
+            
             const reader = new FileReader();
             reader.onload = (e) => {
                 const img = new Image();
                 img.onload = () => {
                     const canvas = document.createElement('canvas');
                     const ctx = canvas.getContext('2d');
+                    
                     let maxWidth = 400;
                     let scale = maxWidth / img.width;
+                    
                     if (img.width < maxWidth) {
                         maxWidth = img.width;
                         scale = 1;
                     }
+                    
                     canvas.width = maxWidth;
                     canvas.height = img.height * scale;
                     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    
                     let qualidade = 0.4;
                     let compressedImage = canvas.toDataURL('image/jpeg', qualidade);
+                    
                     while (compressedImage.length > 60 * 1024 && qualidade > 0.15) {
                         qualidade -= 0.05;
                         compressedImage = canvas.toDataURL('image/jpeg', qualidade);
                     }
+                    
                     if (compressedImage.length > 80 * 1024) {
                         const canvas2 = document.createElement('canvas');
                         const ctx2 = canvas2.getContext('2d');
@@ -2302,6 +2319,7 @@
                         ctx2.drawImage(img, 0, 0, canvas2.width, canvas2.height);
                         compressedImage = canvas2.toDataURL('image/jpeg', 0.25);
                     }
+                    
                     if (compressedImage.length > 100 * 1024) {
                         const canvas3 = document.createElement('canvas');
                         const ctx3 = canvas3.getContext('2d');
@@ -2310,38 +2328,50 @@
                         ctx3.drawImage(img, 0, 0, canvas3.width, canvas3.height);
                         compressedImage = canvas3.toDataURL('image/jpeg', 0.2);
                     }
+                    
                     pendingPasteImage = compressedImage;
+                    
                     const tamanhoKB = (compressedImage.length / 1024).toFixed(0);
                     showToast(`✅ Imagem comprimida para ${tamanhoKB}KB!`, "⚡");
+                    
                     const pasteArea = document.getElementById('pasteArea');
                     if (pasteArea) {
                         const oldPreview = pasteArea.querySelector('.preview-img');
                         if (oldPreview) oldPreview.remove();
+                        
                         const previewContainer = document.createElement('div');
                         previewContainer.className = 'preview-img mt-3';
+                        
                         const previewImg = document.createElement('img');
                         previewImg.src = compressedImage;
                         previewImg.style.width = '100%';
                         previewImg.style.borderRadius = '12px';
                         previewImg.style.border = '2px solid #facc15';
                         previewImg.style.marginTop = '12px';
+                        
                         const previewText = document.createElement('p');
                         previewText.className = 'text-[8px] text-emerald-400 text-center mt-2';
                         previewText.innerHTML = `✅ ${tamanhoKB}KB - Clique em "Usar Imagem"`;
+                        
                         previewContainer.appendChild(previewImg);
                         previewContainer.appendChild(previewText);
                         pasteArea.appendChild(previewContainer);
                     }
+                    
                     vibrate();
                 };
+                
                 img.onerror = () => {
                     showToast("Erro ao processar imagem. Tente outra.", "❌");
                 };
+                
                 img.src = e.target.result;
             };
+            
             reader.onerror = () => {
                 showToast("Erro ao ler a imagem.", "❌");
             };
+            
             reader.readAsDataURL(blob);
         }
         
@@ -2350,8 +2380,10 @@
                 currentPhoto = pendingPasteImage;
                 document.getElementById('imgPreview').src = currentPhoto;
                 document.getElementById('previewContainer').classList.remove('hidden');
+                
                 const tamanhoKB = (pendingPasteImage.length / 1024).toFixed(0);
                 document.getElementById('tamanhoPreview').innerHTML = `📦 ${tamanhoKB}KB`;
+                
                 showToast(`Imagem adicionada! (${tamanhoKB}KB)`, "📸");
                 vibrate();
                 fecharModalColarImagem();
@@ -2859,7 +2891,7 @@
             vibrate();
         };
 
-        // ====== FUNÇÃO DE SUGESTÃO CORRIGIDA (SEM MENSAGEM DE "NENHUM MODELO") ======
+        // ====== FUNÇÃO DE SUGESTÃO CORRIGIDA ======
         async function fetchSuggestions(val, boxId, isGlobal = false) {
             const sugBox = document.getElementById(boxId);
             const searchVal = val.trim().toUpperCase();
@@ -2938,8 +2970,6 @@
                     sugBox.innerHTML = html;
                     sugBox.style.display = 'block';
                 } else {
-                    // REMOVIDO: Não mostra mais "Nenhum modelo encontrado"
-                    // Apenas esconde a caixa de sugestões
                     sugBox.style.display = 'none';
                     sugBox.innerHTML = '';
                 }
