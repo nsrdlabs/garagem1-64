@@ -2859,7 +2859,7 @@
             vibrate();
         };
 
-        // ====== FUNÇÃO DE SUGESTÃO ======
+        // ====== FUNÇÃO DE SUGESTÃO CORRIGIDA (SEM MENSAGEM DE "NENHUM MODELO") ======
         async function fetchSuggestions(val, boxId, isGlobal = false) {
             const sugBox = document.getElementById(boxId);
             const searchVal = val.trim().toUpperCase();
@@ -2938,16 +2938,15 @@
                     sugBox.innerHTML = html;
                     sugBox.style.display = 'block';
                 } else {
-                    if (!isGlobal) {
-                        sugBox.innerHTML = `<div class="p-4 text-center text-zinc-500 text-[10px]">Nenhum modelo encontrado</div>`;
-                        sugBox.style.display = 'block';
-                    } else {
-                        sugBox.style.display = 'none';
-                    }
+                    // REMOVIDO: Não mostra mais "Nenhum modelo encontrado"
+                    // Apenas esconde a caixa de sugestões
+                    sugBox.style.display = 'none';
+                    sugBox.innerHTML = '';
                 }
             } catch (error) {
                 console.error('Erro ao buscar sugestões:', error);
                 sugBox.style.display = 'none';
+                sugBox.innerHTML = '';
             }
         }
 
@@ -3063,7 +3062,7 @@
             }
         }
 
-        // ====== FUNÇÃO UPDATE EDITED CAR CORRIGIDA ======
+        // ====== FUNÇÃO UPDATE EDITED CAR ======
         window.updateEditedCar = async function() {
             const newModel = document.getElementById('editModel').value.trim().toUpperCase();
             const newSeries = document.getElementById('editSeries').value.trim().toUpperCase();
