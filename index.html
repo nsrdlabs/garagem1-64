@@ -1506,7 +1506,7 @@
         <div class="hw-card w-full max-w-xs p-8 text-center border-yellow-500/30">
             <h3 id="confirmTitle" class="text-white font-racing uppercase italic text-lg mb-2">Confirmar?</h3>
             <p id="confirmText" class="text-zinc-500 text-[10px] uppercase font-bold tracking-widest mb-8"></p>
-            <div class="flex gap-3">
+            <div class="flex gap-3" id="confirmButtons">
                 <button id="confirmCancel" class="flex-1 py-4 rounded-xl bg-zinc-800 text-zinc-400 font-black uppercase text-[10px] tracking-widest active:scale-95 transition-all">Não</button>
                 <button id="confirmOk" class="flex-1 py-4 rounded-xl bg-yellow-400 text-black font-black uppercase text-[10px] tracking-widest active:scale-95 transition-all">Sim</button>
             </div>
@@ -2176,7 +2176,25 @@
             reader.readAsDataURL(file);
         }
 
-        // ========== FUNÇÃO SALVAR ==========
+        // ========== FUNÇÃO VERIFICAR VARIAÇÕES ==========
+        function verificarVariacoes(modelo, fotoAtual) {
+            const variacoes = todosCarros.filter(car => 
+                car.model && car.model.toUpperCase() === modelo.toUpperCase()
+            );
+            
+            const existeComMesmaFoto = variacoes.some(car => 
+                car.photo === fotoAtual
+            );
+            
+            return {
+                existe: variacoes.length > 0,
+                existeComMesmaFoto: existeComMesmaFoto,
+                variacoes: variacoes,
+                total: variacoes.reduce((acc, c) => acc + (c.qty || 1), 0)
+            };
+        }
+
+        // ========== FUNÇÃO SALVAR COM VARIAÇÕES ==========
         window.salvarNovoCarro = async function() {
             const modelo = document.getElementById('hwModel').value.trim().toUpperCase();
             const quantidade = parseInt(document.getElementById('hwQty').value) || 1;
@@ -2190,87 +2208,211 @@
             }
             
             if (!currentPhoto) {
-                showToast("Tire uma foto ou selecione uma imagem!", "📷");
+                showToast("Adicione uma foto do modelo!", "📷");
                 return;
             }
             
+            const variacaoInfo = verificarVariacoes(modelo, currentPhoto);
+            
+            if (variacaoInfo.existe) {
+                if (variacaoInfo.existeComMesmaFoto) {
+                    const itemExistente = todosCarros.find(car => 
+                        car.model && car.model.toUpperCase() === modelo && 
+                        car.photo === currentPhoto
+                    );
+                    
+                    if (itemExistente) {
+                        customConfirm(
+                            "Mesma foto detectada!",
+                            `Você já possui "${modelo}" com esta mesma foto (${itemExistente.qty || 1} unidade(s)). Deseja somar +${quantidade}?`,
+                            async () => {
+                                try {
+                                    await updateDoc(doc(db, "garagens", auth.currentUser.uid, "miniaturas", itemExistente.id), { 
+                                        qty: increment(quantidade) 
+                                    });
+                                    const index = todosCarros.findIndex(c => c.id === itemExistente.id);
+                                    if (index !== -1) {
+                                        todosCarros[index].qty = (todosCarros[index].qty || 1) + quantidade;
+                                    }
+                                    renderGaragemPaginada();
+                                    showToast(`Quantidade atualizada! Total: ${(itemExistente.qty || 1) + quantidade}`, "➕");
+                                    vibrate();
+                                    limparFormulario();
+                                } catch (error) {
+                                    console.error("Erro ao atualizar:", error);
+                                    showToast("Erro ao atualizar. Tente novamente.", "❌");
+                                }
+                            },
+                            () => {
+                                showToast("Operação cancelada", "❌");
+                            }
+                        );
+                        return;
+                    }
+                }
+                
+                customConfirmVariacao(
+                    modelo,
+                    variacaoInfo.variacoes,
+                    quantidade,
+                    serie,
+                    categoria,
+                    currentPhoto
+                );
+                return;
+            }
+            
+            await salvarNovoDocumento(modelo, serie, categoria, quantidade, currentPhoto);
+        };
+
+        // ========== MODAL COM 3 OPÇÕES ==========
+        function customConfirmVariacao(modelo, variacoes, quantidade, serie, categoria, photo) {
+            const modal = document.getElementById('confirmModal');
+            const title = document.getElementById('confirmTitle');
+            const text = document.getElementById('confirmText');
+            const cancelBtn = document.getElementById('confirmCancel');
+            const okBtn = document.getElementById('confirmOk');
+            const buttonsContainer = document.getElementById('confirmButtons');
+            
+            // Esconder botões padrão
+            cancelBtn.style.display = 'none';
+            okBtn.style.display = 'none';
+            
+            // Remover botões antigos se existirem
+            const oldContainer = document.getElementById('variacaoBtns');
+            if (oldContainer) oldContainer.remove();
+            
+            // Criar container para 3 botões
+            const btnContainer = document.createElement('div');
+            btnContainer.className = 'flex flex-col gap-3 mt-4';
+            btnContainer.id = 'variacaoBtns';
+            
+            // Botão 1: Somar
+            const btnSomar = document.createElement('button');
+            btnSomar.className = 'w-full py-4 rounded-xl bg-yellow-400 text-black font-black uppercase text-[10px] tracking-widest active:scale-95 transition-all';
+            btnSomar.innerHTML = `➕ SOMAR +${quantidade} UNIDADE(S)`;
+            btnSomar.onclick = async () => {
+                const primeiraVariacao = variacoes[0];
+                try {
+                    await updateDoc(doc(db, "garagens", auth.currentUser.uid, "miniaturas", primeiraVariacao.id), { 
+                        qty: increment(quantidade) 
+                    });
+                    const index = todosCarros.findIndex(c => c.id === primeiraVariacao.id);
+                    if (index !== -1) {
+                        todosCarros[index].qty = (todosCarros[index].qty || 1) + quantidade;
+                    }
+                    renderGaragemPaginada();
+                    showToast(`Quantidade atualizada! Total: ${(primeiraVariacao.qty || 1) + quantidade}`, "➕");
+                    vibrate();
+                    limparFormulario();
+                    fecharModalConfirmacao();
+                } catch (error) {
+                    console.error("Erro ao atualizar:", error);
+                    showToast("Erro ao atualizar. Tente novamente.", "❌");
+                }
+            };
+            
+            // Botão 2: Nova Versão
+            const btnNovaVersao = document.createElement('button');
+            btnNovaVersao.className = 'w-full py-4 rounded-xl bg-emerald-600 text-white font-black uppercase text-[10px] tracking-widest active:scale-95 transition-all';
+            btnNovaVersao.innerHTML = '📸 NOVA VERSÃO (COM ESTA FOTO)';
+            btnNovaVersao.onclick = async () => {
+                await salvarNovoDocumento(modelo, serie, categoria, quantidade, photo);
+                fecharModalConfirmacao();
+            };
+            
+            // Botão 3: Cancelar
+            const btnCancelar = document.createElement('button');
+            btnCancelar.className = 'w-full py-4 rounded-xl bg-zinc-800 text-zinc-400 font-black uppercase text-[10px] tracking-widest active:scale-95 transition-all';
+            btnCancelar.innerHTML = '❌ CANCELAR';
+            btnCancelar.onclick = () => {
+                showToast("Operação cancelada", "❌");
+                fecharModalConfirmacao();
+            };
+            
+            btnContainer.appendChild(btnSomar);
+            btnContainer.appendChild(btnNovaVersao);
+            btnContainer.appendChild(btnCancelar);
+            
+            // Configurar modal
+            title.innerHTML = `"${modelo}" já existe!`;
+            text.innerHTML = `
+                <div class="text-left text-[10px] text-zinc-400 space-y-2">
+                    <p>📦 Você já tem <span class="text-yellow-400 font-bold">${variacoes.length}</span> variação(ões) deste modelo.</p>
+                    <p>📊 Total de unidades: <span class="text-yellow-400 font-bold">${variacoes.reduce((acc, c) => acc + (c.qty || 1), 0)}</span></p>
+                    <p class="text-[8px] text-zinc-500 mt-2">Como deseja proceder?</p>
+                </div>
+            `;
+            
+            // Adicionar botões ao modal
+            const modalContent = modal.querySelector('.hw-card');
+            if (buttonsContainer) {
+                buttonsContainer.style.display = 'none';
+            }
+            modalContent.appendChild(btnContainer);
+            
+            modal.style.display = 'flex';
+        }
+
+        function fecharModalConfirmacao() {
+            const modal = document.getElementById('confirmModal');
+            const modalContent = modal.querySelector('.hw-card');
+            const btnContainer = document.getElementById('variacaoBtns');
+            if (btnContainer) btnContainer.remove();
+            
+            const buttonsContainer = document.getElementById('confirmButtons');
+            if (buttonsContainer) {
+                buttonsContainer.style.display = 'flex';
+                const cancelBtn = document.getElementById('confirmCancel');
+                const okBtn = document.getElementById('confirmOk');
+                if (cancelBtn) cancelBtn.style.display = 'flex';
+                if (okBtn) okBtn.style.display = 'flex';
+            }
+            
+            modal.style.display = 'none';
+        }
+
+        // ========== FUNÇÃO SALVAR DOCUMENTO ==========
+        async function salvarNovoDocumento(modelo, serie, categoria, quantidade, photo) {
             const btn = document.getElementById('saveBtn');
             btn.disabled = true;
             btn.innerHTML = '<span class="loading-spinner"></span> Salvando...';
             
             try {
-                const itemExistente = todosCarros.find(car => car.model.toUpperCase() === modelo);
+                const docRef = await addDoc(collection(db, "garagens", auth.currentUser.uid, "miniaturas"), { 
+                    model: modelo,
+                    series: serie,
+                    category: categoria,
+                    qty: quantidade,
+                    negotiable: false,
+                    photo: photo,
+                    createdAt: Date.now() 
+                });
                 
-                if (itemExistente) {
-                    customConfirm(
-                        "Modelo já existe", 
-                        `Você já possui "${modelo}" com ${itemExistente.qty || 1} unidade(s). Deseja somar +${quantidade} unidades?`, 
-                        async () => {
-                            try {
-                                await updateDoc(doc(db, "garagens", auth.currentUser.uid, "miniaturas", itemExistente.id), { 
-                                    qty: increment(quantidade) 
-                                });
-                                const index = todosCarros.findIndex(c => c.id === itemExistente.id);
-                                if (index !== -1) {
-                                    todosCarros[index].qty = (todosCarros[index].qty || 1) + quantidade;
-                                }
-                                renderGaragemPaginada();
-                                showToast(`Quantidade atualizada! Total: ${(itemExistente.qty || 1) + quantidade}`, "➕");
-                                vibrate();
-                                limparFormulario();
-                                btn.disabled = false;
-                                btn.innerHTML = 'Salvar na Garagem';
-                            } catch (error) {
-                                console.error("Erro ao atualizar:", error);
-                                showToast("Erro ao atualizar. Tente novamente.", "❌");
-                                btn.disabled = false;
-                                btn.innerHTML = 'Salvar na Garagem';
-                            }
-                        },
-                        () => {
-                            btn.disabled = false;
-                            btn.innerHTML = 'Salvar na Garagem';
-                            showToast("Operação cancelada", "❌");
-                        }
-                    );
-                    return;
-                } else {
-                    const docRef = await addDoc(collection(db, "garagens", auth.currentUser.uid, "miniaturas"), { 
-                        model: modelo,
-                        series: serie,
-                        category: categoria,
-                        qty: quantidade,
-                        negotiable: false,
-                        photo: currentPhoto,
-                        createdAt: Date.now() 
-                    });
-                    
-                    const novoCarro = {
-                        id: docRef.id,
-                        model: modelo,
-                        series: serie,
-                        category: categoria,
-                        qty: quantidade,
-                        negotiable: false,
-                        photo: currentPhoto,
-                        createdAt: Date.now()
-                    };
-                    todosCarros.unshift(novoCarro);
-                    renderGaragemPaginada();
-                    showToast(`"${modelo}" salvo na garagem!`, "🏁");
-                    vibrate();
-                    limparFormulario();
-                    btn.disabled = false;
-                    btn.innerHTML = 'Salvar na Garagem';
-                }
+                const novoCarro = {
+                    id: docRef.id,
+                    model: modelo,
+                    series: serie,
+                    category: categoria,
+                    qty: quantidade,
+                    negotiable: false,
+                    photo: photo,
+                    createdAt: Date.now()
+                };
+                todosCarros.unshift(novoCarro);
+                renderGaragemPaginada();
+                showToast(`Nova variação de "${modelo}" salva!`, "📸");
+                vibrate();
+                limparFormulario();
             } catch (error) {
                 console.error("Erro ao salvar:", error);
                 showToast("Erro ao salvar. Tente novamente.", "❌");
+            } finally {
                 btn.disabled = false;
                 btn.innerHTML = 'Salvar na Garagem';
             }
-        };
-        
+        }
+
         function limparFormulario() {
             document.getElementById('hwModel').value = '';
             document.getElementById('hwSeries').value = '';
@@ -2863,12 +3005,14 @@
                     hwListContainer.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🔍 Nenhum carro encontrado para "${termoBusca}"</p></div>`;
                 } else {
                     hwListContainer.innerHTML = carrosFiltrados.map((car, i) => {
+                        const variacoesCount = todosCarros.filter(c => c.model === car.model).length;
+                        const badgeVariacoes = variacoesCount > 1 ? `<span class="ml-1 text-[8px] text-emerald-400">(${variacoesCount} var.)</span>` : '';
                         return `
                             <div class="hw-card p-4 flex gap-4 items-center">
                                 <img src="${car.photo}" onclick="openLightbox(${i}, 'garage')" class="w-20 h-20 rounded-2xl object-cover shadow-lg cursor-pointer">
                                 <div class="flex-1 min-w-0">
                                     <div class="flex justify-between items-start">
-                                        <h4 class="font-black uppercase text-xs truncate text-white">${car.model || 'Sem modelo'}</h4>
+                                        <h4 class="font-black uppercase text-xs truncate text-white">${car.model || 'Sem modelo'} ${badgeVariacoes}</h4>
                                         <button onclick="removeHW('${car.id}')" class="delete-btn" title="Remover carro">✕</button>
                                     </div>
                                     <p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${car.category || 'Sem categoria'}</p>
@@ -2885,7 +3029,7 @@
             renderAlbum();
         }
 
-        // ====== FUNÇÃO OPEN LIGHTBOX ATUALIZADA ======
+        // ====== FUNÇÃO OPEN LIGHTBOX ======
         window.openLightbox = function(index, listType) {
             currentLightboxType = listType;
             
@@ -2945,13 +3089,6 @@
             lightboxIndex = (lightboxIndex + dir + currentListForLightbox.length) % currentListForLightbox.length; 
             updateLightbox(); 
         };
-
-        // Fechar com tecla ESC e navegação com setas
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeLightbox();
-            if (e.key === 'ArrowLeft') changeLightboxImg(-1);
-            if (e.key === 'ArrowRight') changeLightboxImg(1);
-        });
 
         function updateLightbox() {
             if (!currentListForLightbox || currentListForLightbox.length === 0 || lightboxIndex >= currentListForLightbox.length) {
@@ -3104,7 +3241,7 @@
             vibrate();
         };
 
-        // ====== FUNÇÃO DE SUGESTÃO CORRIGIDA ======
+        // ====== FUNÇÃO DE SUGESTÃO COM VARIAÇÕES ======
         async function fetchSuggestions(val, boxId, isGlobal = false) {
             const sugBox = document.getElementById(boxId);
             const searchVal = val.trim().toUpperCase();
@@ -3122,11 +3259,39 @@
                 });
                 
                 if (resultadosLocais.length > 0 && !isGlobal) {
-                    let html = resultadosLocais.slice(0, 5).map(item => {
-                        const userHasIt = todosCarros.some(car => car.model === item.model);
-                        const hasItBadge = userHasIt ? '<span class="ml-2 text-emerald-400 text-[8px]">✅ JÁ TEM</span>' : '';
-                        return `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="selectNew('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}')"><img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md"><div class="text-[10px] font-black uppercase flex-1"><p class="text-white">${item.model}${hasItBadge}</p><p class="text-yellow-500 mt-0.5">${item.series || 'Série?'}</p></div></div>`;
-                    }).join('');
+                    // Agrupar por modelo
+                    const modelosAgrupados = {};
+                    resultadosLocais.forEach(car => {
+                        const key = car.model.toUpperCase();
+                        if (!modelosAgrupados[key]) {
+                            modelosAgrupados[key] = [];
+                        }
+                        modelosAgrupados[key].push(car);
+                    });
+                    
+                    let html = '';
+                    Object.keys(modelosAgrupados).forEach(modeloKey => {
+                        const variacoesDoModelo = modelosAgrupados[modeloKey];
+                        const variacoesMostrar = variacoesDoModelo.slice(0, 3);
+                        
+                        variacoesMostrar.forEach((item) => {
+                            const seriesText = item.series ? item.series : 'Sem série';
+                            const onclickAttr = isGlobal ? 
+                                `selectGlobal('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}', '${item.ownerId || ''}')` :
+                                `selectNew('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}')`;
+                            
+                            html += `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}">
+                                <img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md">
+                                <div class="text-[10px] font-black uppercase flex-1">
+                                    <p class="text-white">${item.model}</p>
+                                    <p class="text-yellow-500 mt-0.5 text-[8px]">
+                                        ${seriesText} • ${item.category || 'MAINLINE'}
+                                        ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
+                                    </p>
+                                </div>
+                            </div>`;
+                        });
+                    });
                     
                     sugBox.innerHTML = html;
                     sugBox.style.display = 'block';
@@ -3137,7 +3302,7 @@
                     return;
                 }
                 
-                const q = query(collectionGroup(db, "miniaturas"), limit(20));
+                const q = query(collectionGroup(db, "miniaturas"), limit(30));
                 const snap = await getDocs(q);
                 
                 let results = snap.docs.map(d => ({ 
@@ -3155,37 +3320,41 @@
                     results = results.filter(data => data.negotiable === true);
                 }
                 
-                const modeloCount = {};
+                const modelosAgrupados = {};
                 results.forEach(item => {
                     const key = item.model.toUpperCase();
-                    if (!modeloCount[key]) {
-                        modeloCount[key] = { item, count: 0 };
+                    if (!modelosAgrupados[key]) {
+                        modelosAgrupados[key] = [];
                     }
-                    modeloCount[key].count++;
+                    modelosAgrupados[key].push(item);
                 });
                 
-                const modelosUnicos = Object.values(modeloCount)
-                    .sort((a, b) => b.count - a.count)
-                    .slice(0, 8)
-                    .map(entry => entry.item);
-                
-                if (modelosUnicos.length > 0) {
-                    const html = modelosUnicos.map(item => {
-                        const userHasIt = todosCarros.some(car => car.model === item.model);
-                        const hasItBadge = userHasIt ? '<span class="ml-2 text-emerald-400 text-[8px]">✅ JÁ TEM</span>' : '';
+                let html = '';
+                Object.keys(modelosAgrupados).forEach(modeloKey => {
+                    const variacoesDoModelo = modelosAgrupados[modeloKey];
+                    const variacoesMostrar = variacoesDoModelo.slice(0, 3);
+                    
+                    variacoesMostrar.forEach((item) => {
+                        const seriesText = item.series ? item.series : 'Sem série';
                         const onclickAttr = isGlobal ? 
                             `selectGlobal('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}', '${item.ownerId}')` :
                             `selectNew('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}')`;
                         
-                        return `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}"><img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md"><div class="text-[10px] font-black uppercase flex-1"><p class="text-white">${item.model}${hasItBadge}</p><p class="text-yellow-500 mt-0.5">${item.series || 'Série?'}</p></div></div>`;
-                    }).join('');
-                    
-                    sugBox.innerHTML = html;
-                    sugBox.style.display = 'block';
-                } else {
-                    sugBox.style.display = 'none';
-                    sugBox.innerHTML = '';
-                }
+                        html += `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}">
+                            <img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md">
+                            <div class="text-[10px] font-black uppercase flex-1">
+                                <p class="text-white">${item.model}</p>
+                                <p class="text-yellow-500 mt-0.5 text-[8px]">
+                                    ${seriesText} • ${item.category || 'MAINLINE'}
+                                    ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
+                                </p>
+                            </div>
+                        </div>`;
+                    });
+                });
+                
+                sugBox.innerHTML = html;
+                sugBox.style.display = 'block';
             } catch (error) {
                 console.error('Erro ao buscar sugestões:', error);
                 sugBox.style.display = 'none';
@@ -3269,6 +3438,14 @@
             document.getElementById('confirmTitle').innerText = title;
             document.getElementById('confirmText').innerText = msg;
             modal.style.display = 'flex';
+            
+            const cancelBtn = document.getElementById('confirmCancel');
+            const okBtn = document.getElementById('confirmOk');
+            
+            // Garantir que os botões estão visíveis
+            cancelBtn.style.display = 'flex';
+            okBtn.style.display = 'flex';
+            
             document.getElementById('confirmOk').onclick = () => { 
                 modal.style.display = 'none'; 
                 if (callback) callback();
