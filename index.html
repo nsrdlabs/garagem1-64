@@ -240,6 +240,12 @@
         .filter-btn.active { background: var(--hw-yellow); color: #000; border-color: var(--hw-yellow); }
         .filter-btn:active { transform: scale(0.95); }
 
+        /* ====== CAÇA TH/STH ====== */
+        .caca-badge-th { background: #16a34a; color: #ffffff; }
+        .caca-badge-sth { background: var(--hw-yellow); color: #000000; }
+        .caca-progresso { background: #27272a; }
+        body.modo-claro .caca-progresso { background: #e4e4e7; }
+
         .bottom-nav { 
             position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); 
             width: calc(100% - 24px); max-width: 500px; background: rgba(15, 15, 18, 0.85); 
@@ -1783,11 +1789,46 @@
                         </div>
                     </div>
                 </section>
+
+                <section id="sectionCaca" class="hidden space-y-4">
+                    <div class="hw-card p-5 space-y-4">
+                        <div class="flex justify-between items-start gap-3">
+                            <div>
+                                <h2 class="text-yellow-400 font-racing uppercase italic text-lg leading-none">🎯 Caça TH/STH</h2>
+                                <p class="text-[9px] font-black text-zinc-500 uppercase tracking-widest mt-2">Treasure Hunts 2025–2026</p>
+                            </div>
+                            <div class="text-right">
+                                <span id="cacaProgressoNumero" class="text-2xl font-racing text-white">0/60</span>
+                                <span class="text-[8px] text-yellow-400 font-black uppercase block">Encontrados</span>
+                            </div>
+                        </div>
+                        <div class="caca-progresso h-3 rounded-full overflow-hidden">
+                            <div id="cacaProgressoBarra" class="h-full bg-yellow-400 rounded-full transition-all" style="width: 0%"></div>
+                        </div>
+                        <p id="cacaProgressoTexto" class="text-[10px] font-black uppercase text-zinc-400">0 de 60 encontrados</p>
+                        <input id="cacaBusca" type="text" placeholder="🔍 BUSCAR NA CAÇA..." autocomplete="off" oninput="renderCaca()" class="p-4 input-hw font-bold uppercase">
+                        <div>
+                            <p class="text-[9px] font-black text-zinc-500 uppercase ml-2 tracking-widest">Ano</p>
+                            <div id="cacaFiltrosAno" class="filter-bar"></div>
+                        </div>
+                        <div>
+                            <p class="text-[9px] font-black text-zinc-500 uppercase ml-2 tracking-widest">Tipo</p>
+                            <div id="cacaFiltrosTipo" class="filter-bar"></div>
+                        </div>
+                        <div>
+                            <p class="text-[9px] font-black text-zinc-500 uppercase ml-2 tracking-widest">Estado</p>
+                            <div id="cacaFiltrosEstado" class="filter-bar"></div>
+                        </div>
+                        <p id="cacaStatus" class="text-[9px] font-black uppercase text-zinc-500"></p>
+                    </div>
+                    <div id="cacaLista" class="grid grid-cols-1 gap-3"></div>
+                </section>
             </main>
 
             <nav class="bottom-nav">
                 <button id="tabNovo" onclick="switchTab('novo')" class="nav-btn active"><span>Novo</span></button>
                 <button id="tabGaragem" onclick="switchTab('garagem')" class="nav-btn"><span>Garagem</span></button>
+                <button id="tabCaca" onclick="switchTab('caca')" class="nav-btn"><span>🎯 Caça</span></button>
                 <button id="tabNegociaveis" onclick="switchTab('negociaveis')" class="nav-btn"><span>Trocas</span></button>
                 <button id="logoutBtn" class="nav-btn"><span class="text-red-500">Sair</span></button>
             </nav>
@@ -2005,6 +2046,306 @@
                 palavras.some(p => p.startsWith(termo)) || texto.includes(termo)
             );
         }
+
+        // ====== CAÇA TH/STH (checklist 2025-2026) ======
+        // Cruzamento automático "JÁ TENHO": exige nome normalizado igual E
+        // categoria igual ao tipo (TH/STH). Assim uma mainline homônima não
+        // marca o STH por engano (ex.: Subaru Impreza WRX / Porsche 911
+        // Carrera RS 2.7 mainline não marcam os STH 2026).
+        // Marcação "PROCURANDO": array de chaves em perfis/{uid}.caca, gravado
+        // sempre com setDoc(..., { merge: true }) para não apagar o perfil.
+        // A leitura é um getDoc próprio na primeira entrada na aba (não mexe
+        // no loadContactProfile/login); se a leitura falhar, a marcação é
+        // bloqueada para nunca sobrescrever marcações que não foram lidas.
+        // CACA-LOGICA-INICIO (dados + lógica pura, testável fora do navegador)
+        const CACA_ITENS = [
+            {"chave": "2026-sth-drift-ender", "ano": 2026, "tipo": "STH", "modelo": "Drift-Ender", "serie": "Truckin' Along 1/5", "codigo": "JJM15", "numero": "013/250"},
+            {"chave": "2026-sth-ford-mustang-gtd", "ano": 2026, "tipo": "STH", "modelo": "Ford Mustang GTD", "serie": "Factory Fresh 3/5", "codigo": "JJM16", "numero": "043/250"},
+            {"chave": "2026-sth-ferrari-f40-competizione", "ano": 2026, "tipo": "STH", "modelo": "Ferrari F40 Competizione", "serie": "Ferrari 3/5", "codigo": "JJM17", "numero": "063/250"},
+            {"chave": "2026-sth-64-impala", "ano": 2026, "tipo": "STH", "modelo": "'64 Impala", "serie": "Layin' Low 4/5", "codigo": "JJM18", "numero": "095/250"},
+            {"chave": "2026-sth-87-ford-sierra-cosworth", "ano": 2026, "tipo": "STH", "modelo": "'87 Ford Sierra Cosworth", "serie": "HW Euro 5/10", "codigo": "JJM19", "numero": "116/250"},
+            {"chave": "2026-sth-custom-otto", "ano": 2026, "tipo": "STH", "modelo": "Custom Otto", "serie": "Mattel 5/5", "codigo": "JJM21", "numero": "156/250"},
+            {"chave": "2026-sth-honda-civic-custom", "ano": 2026, "tipo": "STH", "modelo": "Honda Civic Custom", "serie": "Drag Racers 8/10", "codigo": "JJM20", "numero": "159/250"},
+            {"chave": "2026-sth-lotus-sport-elise", "ano": 2026, "tipo": "STH", "modelo": "Lotus Sport Elise", "serie": "Compact Kings 7/10", "codigo": "JJM22", "numero": "160/250"},
+            {"chave": "2026-sth-subaru-impreza-wrx", "ano": 2026, "tipo": "STH", "modelo": "Subaru Impreza WRX", "serie": "HW J-Imports 7/10", "codigo": "JJM23", "numero": "176/250"},
+            {"chave": "2026-sth-porsche-911-carrera-rs-2-7", "ano": 2026, "tipo": "STH", "modelo": "Porsche 911 Carrera RS 2.7", "serie": "Then and Now 9/10", "codigo": "JJM24", "numero": "208/250"},
+            {"chave": "2026-sth-94-toyota-supra", "ano": 2026, "tipo": "STH", "modelo": "'94 Toyota Supra", "serie": "Tooned 5/5", "codigo": "JJM25", "numero": "222/250"},
+            {"chave": "2026-sth-nissan-maxima-drift-car", "ano": 2026, "tipo": "STH", "modelo": "Nissan Maxima Drift Car", "serie": "Wagons 10/10", "codigo": "JJM26", "numero": "225/250"},
+            {"chave": "2026-sth-23-ram-1500", "ano": 2026, "tipo": "STH", "modelo": "'23 Ram 1500", "serie": "HW Dirt 9/10", "codigo": "JJM27", "numero": "234/250"},
+            {"chave": "2026-sth-70-plymouth-aar-cuda", "ano": 2026, "tipo": "STH", "modelo": "'70 Plymouth AAR Cuda", "serie": "HW Torque 9/10", "codigo": "JJM28", "numero": "245/250"},
+            {"chave": "2026-sth-67-pontiac-firebird-400", "ano": 2026, "tipo": "STH", "modelo": "'67 Pontiac Firebird 400", "serie": "Cool Classics 9/10", "codigo": "JJM29", "numero": "249/250"},
+            {"chave": "2026-th-87-buick-regal-gnx", "ano": 2026, "tipo": "TH", "modelo": "'87 Buick Regal GNX", "serie": "Nightspeed 1/10", "codigo": "JJM00", "numero": "009/250"},
+            {"chave": "2026-th-92-dodge-viper-rt-10", "ano": 2026, "tipo": "TH", "modelo": "'92 Dodge Viper RT/10", "serie": "Drop Tops 2/5", "codigo": "JJM01", "numero": "029/250"},
+            {"chave": "2026-th-electro-silhouette", "ano": 2026, "tipo": "TH", "modelo": "Electro Silhouette", "serie": "HW EV 5/10", "codigo": "JJM02", "numero": "058/250"},
+            {"chave": "2026-th-hot-wheengs", "ano": 2026, "tipo": "TH", "modelo": "Hot Wheengs", "serie": "X-Raycers 4/5", "codigo": "JJM03", "numero": "081/250"},
+            {"chave": "2026-th-cone-shaker", "ano": 2026, "tipo": "TH", "modelo": "Cone Shaker", "serie": "HW Starting Grid 8/10", "codigo": "JJM04", "numero": "122/250"},
+            {"chave": "2026-th-2016-ford-gt-race", "ano": 2026, "tipo": "TH", "modelo": "2016 Ford GT Race", "serie": "Exoticars 8/10", "codigo": "JJM05", "numero": "124/250"},
+            {"chave": "2026-th-2-jet-z", "ano": 2026, "tipo": "TH", "modelo": "2 Jet Z", "serie": "HW Dream Garage 4/5", "codigo": "JJM06", "numero": "147/250"},
+            {"chave": "2026-th-total-disposal", "ano": 2026, "tipo": "TH", "modelo": "Total Disposal", "serie": "HW Heavyweights 5/5", "codigo": "JJM07", "numero": "162/250"},
+            {"chave": "2026-th-amaru-gtc", "ano": 2026, "tipo": "TH", "modelo": "Amaru GTC", "serie": "HW Mods 4/5", "codigo": "JJM08", "numero": "186/250"},
+            {"chave": "2026-th-sweet-driver", "ano": 2026, "tipo": "TH", "modelo": "Sweet Driver", "serie": "Sweet Rides 4/5", "codigo": "JJM09", "numero": "196/250"},
+            {"chave": "2026-th-mad-manga", "ano": 2026, "tipo": "TH", "modelo": "Mad Manga", "serie": "Hot Wheels Let's Race 4/5", "codigo": "JJM10", "numero": "217/250"},
+            {"chave": "2026-th-ford-model-a-custom-31", "ano": 2026, "tipo": "TH", "modelo": "Ford Model A Custom '31", "serie": "Rod Squad 9/10", "codigo": "JJM11", "numero": "229/250"},
+            {"chave": "2026-th-fast-fish", "ano": 2026, "tipo": "TH", "modelo": "Fast Fish", "serie": "Team Wheels 5/5", "codigo": "JJM12", "numero": "238/250"},
+            {"chave": "2026-th-nissan-skyline-ht-2000gt-x", "ano": 2026, "tipo": "TH", "modelo": "Nissan Skyline HT 2000GT-X", "serie": "Screen Time 10/10", "codigo": "JJM13", "numero": "244/250"},
+            {"chave": "2026-th-gazella-gt", "ano": 2026, "tipo": "TH", "modelo": "Gazella GT", "serie": "Trophy Case 4/5", "codigo": "JJM14", "numero": "247/250"},
+            {"chave": "2025-sth-87-audi-quattro", "ano": 2025, "tipo": "STH", "modelo": "'87 Audi quattro", "serie": "Factory Fresh 2/5", "codigo": "JBC35", "numero": "016/250"},
+            {"chave": "2025-sth-hirohata-merc", "ano": 2025, "tipo": "STH", "modelo": "Hirohata Merc", "serie": "Rod Squad 4/10", "codigo": "JBC36", "numero": "046/250"},
+            {"chave": "2025-sth-hi-roller-ii", "ano": 2025, "tipo": "STH", "modelo": "Hi-Roller II", "serie": "HW Art Cars 6/10", "codigo": "JBC37", "numero": "061/250"},
+            {"chave": "2025-sth-1975-datsun-sunny-truck-b120", "ano": 2025, "tipo": "STH", "modelo": "1975 Datsun Sunny Truck (B120)", "serie": "HW Hot Trucks 6/10", "codigo": "JBC38", "numero": "093/250"},
+            {"chave": "2025-sth-aston-martin-db4gt-high-speed-edition", "ano": 2025, "tipo": "STH", "modelo": "Aston Martin DB4GT High-Speed Edition", "serie": "HW Dream Garage 3/5", "codigo": "JBC39", "numero": "107/250"},
+            {"chave": "2025-sth-20-jeep-gladiator", "ano": 2025, "tipo": "STH", "modelo": "'20 Jeep Gladiator", "serie": "HW Dirt 6/10", "codigo": "JBC40", "numero": "130/250"},
+            {"chave": "2025-sth-porsche-911-rallye", "ano": 2025, "tipo": "STH", "modelo": "Porsche 911 Rallye", "serie": "Safari Mode 2/5", "codigo": "JBC41", "numero": "154/250"},
+            {"chave": "2025-sth-71-mustang-funny-car", "ano": 2025, "tipo": "STH", "modelo": "'71 Mustang Funny Car", "serie": "Mustang 60th 4/5", "codigo": "JBC42", "numero": "175/250"},
+            {"chave": "2025-sth-62-corvette-gasser", "ano": 2025, "tipo": "STH", "modelo": "'62 Corvette Gasser", "serie": "HW Reverse Rake 4/5", "codigo": "JBC43", "numero": "182/250"},
+            {"chave": "2025-sth-mclaren-speedtail", "ano": 2025, "tipo": "STH", "modelo": "McLaren Speedtail", "serie": "HW Exotics 5/5", "codigo": "JBC44", "numero": "209/250"},
+            {"chave": "2025-sth-94-bugatti-eb110-ss", "ano": 2025, "tipo": "STH", "modelo": "'94 Bugatti EB110 SS", "serie": "HW Race Day 9/10", "codigo": "JBC45", "numero": "221/250"},
+            {"chave": "2025-sth-73-honda-civic-custom", "ano": 2025, "tipo": "STH", "modelo": "'73 Honda Civic Custom", "serie": "Then and Now 9/10", "codigo": "JBC46", "numero": "231/250"},
+            {"chave": "2025-sth-20-dodge-charger-hellcat", "ano": 2025, "tipo": "STH", "modelo": "'20 Dodge Charger Hellcat", "serie": "Muscle Mania 9/10", "codigo": "JBC47", "numero": "240/250"},
+            {"chave": "2025-sth-bmw-m3-wagon", "ano": 2025, "tipo": "STH", "modelo": "BMW M3 Wagon", "serie": "HW Wagons 5/5", "codigo": "JBC48", "numero": "245/250"},
+            {"chave": "2025-sth-ford-rs200", "ano": 2025, "tipo": "STH", "modelo": "Ford RS200", "serie": "Peak Pursuit 9/10", "codigo": "JBC49", "numero": "247/250"},
+            {"chave": "2025-th-ford-performance-supervan-4", "ano": 2025, "tipo": "TH", "modelo": "Ford Performance Supervan 4", "serie": "HW First Response 1/5", "codigo": "JBC20", "numero": "017/250"},
+            {"chave": "2025-th-fish-d-chip-d", "ano": 2025, "tipo": "TH", "modelo": "Fish'd & Chip'd", "serie": "HW Designed By 2/5", "codigo": "JBC21", "numero": "032/250"},
+            {"chave": "2025-th-mailed-it", "ano": 2025, "tipo": "TH", "modelo": "Mailed It!", "serie": "HW Metro 3/5", "codigo": "JBC22", "numero": "057/250"},
+            {"chave": "2025-th-pedal-driver", "ano": 2025, "tipo": "TH", "modelo": "Pedal Driver", "serie": "HW Ride-Ons 4/5", "codigo": "JBC23", "numero": "095/250"},
+            {"chave": "2025-th-rig-storm", "ano": 2025, "tipo": "TH", "modelo": "Rig Storm", "serie": "X-Raycers 9/10", "codigo": "JBC24", "numero": "110/250"},
+            {"chave": "2025-th-85-honda-city-turbo-ii", "ano": 2025, "tipo": "TH", "modelo": "'85 Honda City Turbo II", "serie": "HW J-Imports 5/5", "codigo": "JBC25", "numero": "141/250"},
+            {"chave": "2025-th-birthday-burner", "ano": 2025, "tipo": "TH", "modelo": "Birthday Burner", "serie": "HW Celebration Racers 5/10", "codigo": "JBC26", "numero": "143/250"},
+            {"chave": "2025-th-nissan-leaf-nismo-rc-02", "ano": 2025, "tipo": "TH", "modelo": "Nissan Leaf NISMO RC 02", "serie": "HW EV 10/10", "codigo": "JBC27", "numero": "168/250"},
+            {"chave": "2025-th-chill-mill", "ano": 2025, "tipo": "TH", "modelo": "Chill Mill", "serie": "Fast Foodie 4/5", "codigo": "JBC28", "numero": "180/250"},
+            {"chave": "2025-th-chevroletor", "ano": 2025, "tipo": "TH", "modelo": "Chevroletor", "serie": "Track Aces 5/5", "codigo": "JBC29", "numero": "202/250"},
+            {"chave": "2025-th-honda-s800-racing", "ano": 2025, "tipo": "TH", "modelo": "Honda S800 Racing", "serie": "Compact Kings 9/10", "codigo": "JBC30", "numero": "212/250"},
+            {"chave": "2025-th-shark-bite", "ano": 2025, "tipo": "TH", "modelo": "Shark Bite", "serie": "Experimotors 10/10", "codigo": "JBC31", "numero": "229/250"},
+            {"chave": "2025-th-1966-triumph-tiger-100", "ano": 2025, "tipo": "TH", "modelo": "1966 Triumph Tiger 100", "serie": "HW Moto 5/5", "codigo": "JBC32", "numero": "235/250"},
+            {"chave": "2025-th-84-audi-sport-quattro", "ano": 2025, "tipo": "TH", "modelo": "'84 Audi Sport quattro", "serie": "Wild Widebody 5/5", "codigo": "JBC33", "numero": "246/250"},
+            {"chave": "2025-th-triumph-tr6", "ano": 2025, "tipo": "TH", "modelo": "Triumph TR6", "serie": "HW Track Champs 5/5", "codigo": "JBC34", "numero": "249/250"},
+        ];
+
+        function cacaChaveGaragem(modelo, categoria) {
+            return normalizeSearchText(modelo) + '|' + normalizeSearchText(categoria);
+        }
+
+        function cacaEncontrados(carros) {
+            const garagem = new Set((carros || []).map(c => cacaChaveGaragem(c && c.model, c && c.category)));
+            return new Set(CACA_ITENS
+                .filter(item => garagem.has(cacaChaveGaragem(item.modelo, item.tipo)))
+                .map(item => item.chave));
+        }
+
+        function cacaEstado(item, encontrados, procurando) {
+            if (encontrados.has(item.chave)) return 'tenho';
+            if (procurando.has(item.chave)) return 'procurando';
+            return 'faltam';
+        }
+
+        function cacaFiltrar(itens, filtros, encontrados, procurando) {
+            const termo = normalizeSearchText(filtros.busca || '');
+            return itens.filter(item => {
+                if (filtros.ano !== 'TODOS' && item.ano !== Number(filtros.ano)) return false;
+                if (filtros.tipo !== 'TODOS' && item.tipo !== filtros.tipo) return false;
+                const estado = cacaEstado(item, encontrados, procurando);
+                if (filtros.estado === 'tenho' && estado !== 'tenho') return false;
+                if (filtros.estado === 'procurando' && estado !== 'procurando') return false;
+                // "Faltam" = ainda não encontrado (inclui os marcados como procurando).
+                if (filtros.estado === 'faltam' && estado === 'tenho') return false;
+                if (termo && !matchSearchText(
+                    { model: item.modelo, series: `${item.serie} ${item.codigo} ${item.numero} ${item.ano}`, category: item.tipo },
+                    termo
+                )) return false;
+                return true;
+            });
+        }
+        // CACA-LOGICA-FIM
+
+        let cacaFiltroAno = 'TODOS', cacaFiltroTipo = 'TODOS', cacaFiltroEstado = 'TODOS';
+        let cacaProcurando = new Set();
+        let cacaProcurandoUid = null;
+        let cacaProcurandoCarregado = false;
+        let cacaProcurandoCarregando = null;
+        let cacaSalvando = false;
+
+        async function carregarCacaProcurando() {
+            const user = auth.currentUser;
+            if (!user) return false;
+            if (cacaProcurandoCarregado && cacaProcurandoUid === user.uid) return true;
+            if (cacaProcurandoCarregando && cacaProcurandoUid === user.uid) return cacaProcurandoCarregando;
+            cacaProcurandoUid = user.uid;
+            cacaProcurandoCarregado = false;
+            cacaProcurando = new Set();
+            cacaProcurandoCarregando = (async () => {
+                try {
+                    const snap = await getDoc(doc(db, "perfis", user.uid));
+                    const lista = snap.exists() && Array.isArray(snap.data().caca) ? snap.data().caca : [];
+                    const validas = new Set(CACA_ITENS.map(item => item.chave));
+                    if (cacaProcurandoUid === user.uid) {
+                        cacaProcurando = new Set(lista.filter(chave => validas.has(chave)));
+                        cacaProcurandoCarregado = true;
+                    }
+                    return true;
+                } catch (e) {
+                    console.warn('Não foi possível carregar as marcações da caça:', e);
+                    return false;
+                } finally {
+                    if (cacaProcurandoUid === user.uid) cacaProcurandoCarregando = null;
+                }
+            })();
+            return cacaProcurandoCarregando;
+        }
+
+
+        // Fotos da caça: arquivo separado (~1,2 MB) carregado só na primeira
+        // entrada na aba, nunca no boot. Enquanto carrega (ou se falhar),
+        // safePhotoSrc mostra o placeholder e nada quebra.
+        let cacaFotosCarregando = false;
+        let cacaFotosFalhou = false;
+        function carregarCacaFotos() {
+            if (window.CACA_FOTOS || cacaFotosCarregando || cacaFotosFalhou) return;
+            cacaFotosCarregando = true;
+            const script = document.createElement('script');
+            script.src = 'caca-fotos.js';
+            script.onload = () => { cacaFotosCarregando = false; renderCaca(); };
+            script.onerror = () => { cacaFotosCarregando = false; cacaFotosFalhou = true; renderCaca(); };
+            document.head.appendChild(script);
+        }
+
+        function renderCacaFiltros(id, opcoes, atual, grupo) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.innerHTML = opcoes.map(([valor, rotulo]) =>
+                `<button onclick="setCacaFiltro(${jsArg(grupo)}, ${jsArg(valor)})" class="filter-btn ${atual === valor ? 'active' : ''}">${escapeHtml(rotulo)}</button>`
+            ).join('');
+        }
+
+        function renderCaca() {
+            const listaEl = document.getElementById('cacaLista');
+            if (!listaEl) return;
+            carregarCacaFotos();
+
+            const user = auth.currentUser;
+            const marcacoesProntas = !!(user && cacaProcurandoCarregado && cacaProcurandoUid === user.uid);
+            if (user && !marcacoesProntas && !(cacaProcurandoCarregando && cacaProcurandoUid === user.uid)) {
+                carregarCacaProcurando().then(ok => {
+                    if (ok) renderCaca();
+                    else {
+                        const statusEl = document.getElementById('cacaStatus');
+                        if (statusEl) statusEl.innerText = '⚠️ Não foi possível carregar suas marcações. Saia e entre na aba para tentar de novo.';
+                    }
+                });
+            }
+
+            const encontrados = cacaEncontrados(todosCarros);
+            const buscaEl = document.getElementById('cacaBusca');
+            const filtrados = cacaFiltrar(CACA_ITENS,
+                { ano: cacaFiltroAno, tipo: cacaFiltroTipo, estado: cacaFiltroEstado, busca: buscaEl ? buscaEl.value : '' },
+                encontrados, cacaProcurando);
+
+            const total = CACA_ITENS.length;
+            const achados = encontrados.size;
+            const procurandoCount = [...cacaProcurando].filter(chave => !encontrados.has(chave)).length;
+            const anos = [...new Set(CACA_ITENS.map(item => item.ano))].sort((a, b) => b - a);
+            const porAno = anos.map(ano => {
+                const doAno = CACA_ITENS.filter(item => item.ano === ano);
+                return `${ano}: ${doAno.filter(item => encontrados.has(item.chave)).length}/${doAno.length}`;
+            }).join(' • ');
+
+            const numeroEl = document.getElementById('cacaProgressoNumero');
+            if (numeroEl) numeroEl.innerText = `${achados}/${total}`;
+            const barraEl = document.getElementById('cacaProgressoBarra');
+            if (barraEl) barraEl.style.width = (total ? Math.round(achados * 100 / total) : 0) + '%';
+            const textoEl = document.getElementById('cacaProgressoTexto');
+            if (textoEl) textoEl.innerText = `${achados} de ${total} encontrados • ${procurandoCount} procurando • ${porAno}`;
+            const statusEl = document.getElementById('cacaStatus');
+            if (statusEl) {
+                statusEl.innerText = !user
+                    ? '⚠️ Faça login para marcar o que está procurando.'
+                    : !marcacoesProntas
+                        ? '⏳ Carregando suas marcações...'
+                        : `Mostrando ${filtrados.length} de ${total} itens`;
+                if (!window.CACA_FOTOS) {
+                    statusEl.innerText += cacaFotosFalhou
+                        ? ' • ⚠️ fotos indisponíveis no momento'
+                        : ' • ⏳ carregando fotos...';
+                }
+            }
+
+            renderCacaFiltros('cacaFiltrosAno',
+                [['TODOS', 'Todos'], ...anos.map(ano => [String(ano), String(ano)])], cacaFiltroAno, 'ano');
+            renderCacaFiltros('cacaFiltrosTipo',
+                [['TODOS', 'Todos'], ['TH', 'TH'], ['STH', 'STH']], cacaFiltroTipo, 'tipo');
+            renderCacaFiltros('cacaFiltrosEstado',
+                [['TODOS', 'Todos'], ['tenho', '✅ Já tenho'], ['procurando', '🎯 Procurando'], ['faltam', 'Faltam']],
+                cacaFiltroEstado, 'estado');
+
+            if (filtrados.length === 0) {
+                listaEl.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🔍 Nenhum item da caça com esses filtros</p></div>`;
+                return;
+            }
+
+            listaEl.innerHTML = filtrados.map(item => {
+                const estado = cacaEstado(item, encontrados, cacaProcurando);
+                const seloTipo = item.tipo === 'STH' ? 'caca-badge-sth' : 'caca-badge-th';
+                const acao = estado === 'tenho'
+                    ? `<span class="inline-block px-4 py-2 rounded-xl text-[9px] font-black uppercase bg-emerald-500 text-black">✅ Já tenho</span>`
+                    : `<button onclick="toggleCacaProcurando(${jsArg(item.chave)})" aria-pressed="${estado === 'procurando' ? 'true' : 'false'}" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase transition-all active:scale-95 ${estado === 'procurando' ? 'bg-yellow-400 text-black' : 'bg-zinc-800/50 text-zinc-400 border border-zinc-800'} ${cacaSalvando ? 'opacity-50' : ''}">🎯 Procurando${estado === 'procurando' ? ' ✓' : ''}</button>`;
+                return `
+                    <div class="hw-card p-3 flex gap-3 items-center ${estado === 'tenho' ? 'border-emerald-500/50' : ''}">
+                        <img src="${safePhotoSrc((window.CACA_FOTOS || {})[item.chave])}" alt="${escapeHtml(item.modelo)}" loading="lazy" class="w-[72px] h-[90px] rounded-2xl object-contain bg-white shadow-lg shrink-0">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start gap-2">
+                                <span class="px-2 py-0.5 rounded-full text-[8px] font-black uppercase shrink-0 ${seloTipo}">${escapeHtml(item.tipo)}</span>
+                                <h4 class="font-black uppercase text-xs text-white leading-tight">${escapeHtml(item.modelo)}</h4>
+                            </div>
+                            <p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${escapeHtml(item.ano)} • ${escapeHtml(item.serie)}</p>
+                            <p class="text-zinc-500 text-[8px] font-black uppercase mt-0.5">${escapeHtml(item.numero)} • ${escapeHtml(item.codigo)}</p>
+                            <div class="mt-2">${acao}</div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+        window.renderCaca = renderCaca;
+
+        window.setCacaFiltro = function(grupo, valor) {
+            if (grupo === 'ano') cacaFiltroAno = valor;
+            else if (grupo === 'tipo') cacaFiltroTipo = valor;
+            else if (grupo === 'estado') cacaFiltroEstado = valor;
+            renderCaca();
+        };
+
+        window.toggleCacaProcurando = async function(chave) {
+            const user = auth.currentUser;
+            if (!user) { showToast('Faça login primeiro!', '⚠️'); return; }
+            if (cacaSalvando) return;
+            if (!CACA_ITENS.some(item => item.chave === chave)) return;
+            if (cacaEncontrados(todosCarros).has(chave)) return;
+
+            if (!(cacaProcurandoCarregado && cacaProcurandoUid === user.uid)) {
+                const ok = await carregarCacaProcurando();
+                if (!ok || cacaProcurandoUid !== user.uid) {
+                    showToast('Não foi possível carregar suas marcações. Tente de novo.', '❌');
+                    renderCaca();
+                    return;
+                }
+            }
+
+            const anterior = new Set(cacaProcurando);
+            if (cacaProcurando.has(chave)) cacaProcurando.delete(chave);
+            else cacaProcurando.add(chave);
+            cacaSalvando = true;
+            renderCaca();
+            try {
+                await setDoc(doc(db, "perfis", user.uid), { caca: [...cacaProcurando] }, { merge: true });
+                showToast(cacaProcurando.has(chave) ? 'Marcado como procurando!' : 'Marcação removida',
+                    cacaProcurando.has(chave) ? '🎯' : '✅');
+            } catch (e) {
+                console.error('Erro ao salvar marcação da caça:', e);
+                if (cacaProcurandoUid === user.uid) cacaProcurando = anterior;
+                showToast('Erro ao salvar marcação. Tente novamente.', '❌');
+            } finally {
+                cacaSalvando = false;
+                renderCaca();
+            }
+        };
+
 
         // Busca documentos da comunidade: primeiro pela query indexada de tokens
         // (searchTokens array-contains) e, como documentos antigos podem não ter
@@ -3469,7 +3810,7 @@
 
         window.switchTab = function(t) { 
             if (!checkUnsavedCar() && t !== 'novo') return;
-            ['novo','garagem','negociaveis'].forEach(x => { 
+            ['novo','garagem','caca','negociaveis'].forEach(x => { 
                 const section = document.getElementById('section'+x.charAt(0).toUpperCase()+x.slice(1)); 
                 const tab = document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)); 
                 if (section) section.classList.add('hidden'); 
@@ -3480,6 +3821,7 @@
             if (newSection) newSection.classList.remove('hidden'); 
             if (newTab) newTab.classList.add('active');
             if(t === 'negociaveis') switchSubTab('buscar');
+            if(t === 'caca') renderCaca();
             if(t === 'garagem') { 
                 currentFilter = 'TODOS'; 
                 albumPaginaAtual = 0;
@@ -3499,6 +3841,7 @@
                             novosCarros.forEach(c => { if (!todosCarros.find(ex => ex.id === c.id)) { todosCarros.push(c); } });
                             todosCarros = todosCarros.filter(c => novosMap.has(c.id));
                             renderGaragemPaginada();
+                            if (!document.getElementById('sectionCaca').classList.contains('hidden')) renderCaca();
                             if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
                             agendarBackfillSearchTokens();
                         });
@@ -4420,6 +4763,7 @@
                     novosCarros.forEach(c => { if (!todosCarros.find(ex => ex.id === c.id)) { todosCarros.push(c); } });
                     todosCarros = todosCarros.filter(c => novosMap.has(c.id));
                     renderGaragemPaginada();
+                    if (!document.getElementById('sectionCaca').classList.contains('hidden')) renderCaca();
                     if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
                     agendarBackfillSearchTokens();
                 });
