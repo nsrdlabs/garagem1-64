@@ -1,10 +1,11 @@
 // ====== SERVICE WORKER ======
-const CACHE_NAME = 'garagem164-v3';
+const CACHE_NAME = 'garagem164-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './colecao.html',
   './manifest.json',
+  './offline.html',
   './icons/icon-72x72.png',
   './icons/icon-96x96.png',
   './icons/icon-128x128.png',
@@ -25,7 +26,7 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME)
       .then(cache => {
         console.log('✅ Cache aberto');
-        return cache.addAll(ASSETS_TO_CACHE);
+        return Promise.allSettled(ASSETS_TO_CACHE.map(url => cache.add(url)));
       })
       .then(() => {
         console.log('✅ Assets cacheados com sucesso');
@@ -60,6 +61,19 @@ self.addEventListener('activate', event => {
 
 // ====== INTERCEPTAÇÃO DE REQUISIÇÕES ======
 self.addEventListener('fetch', event => {
+  const accept = event.request.headers.get('accept') || '';
+  if (event.request.mode === 'navigate' || accept.includes('text/html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy)).catch(() => {});
+          return response;
+        })
+        .catch(async () => (await caches.match(event.request)) || caches.match('./offline.html'))
+    );
+    return;
+  }
   event.respondWith(
     caches.match(event.request)
       .then(response => {
@@ -95,7 +109,7 @@ self.addEventListener('fetch', event => {
           .catch(error => {
             console.error('❌ Erro no fetch:', error);
             // Tenta retornar uma página offline se disponível
-            if (event.request.headers.get('accept').includes('text/html')) {
+            if ((event.request.headers.get('accept') || '').includes('text/html')) {
               return caches.match('./offline.html');
             }
             return new Response('Offline', { status: 503 });

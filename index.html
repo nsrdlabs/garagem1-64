@@ -6,29 +6,29 @@
     <title>Garagem 1:64 - Coleção de Miniaturas</title>
     
     <!-- ====== META TAGS PWA ====== -->
-    <link rel="manifest" href="/manifest.json?v=2">
+    <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#facc15">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Garagem 1:64">
     
     <!-- ====== ÍCONES ====== -->
-    <link rel="icon" type="image/png" sizes="72x72" href="/icons/icon-72x72.png?v=2">
-    <link rel="icon" type="image/png" sizes="96x96" href="/icons/icon-96x96.png?v=2">
-    <link rel="icon" type="image/png" sizes="128x128" href="/icons/icon-128x128.png?v=2">
-    <link rel="icon" type="image/png" sizes="144x144" href="/icons/icon-144x144.png?v=2">
-    <link rel="icon" type="image/png" sizes="152x152" href="/icons/icon-152x152.png?v=2">
-    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png?v=2">
-    <link rel="icon" type="image/png" sizes="384x384" href="/icons/icon-384x384.png?v=2">
-    <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png?v=2">
+    <link rel="icon" type="image/png" sizes="72x72" href="icons/icon-72x72.png?v=2">
+    <link rel="icon" type="image/png" sizes="96x96" href="icons/icon-96x96.png?v=2">
+    <link rel="icon" type="image/png" sizes="128x128" href="icons/icon-128x128.png?v=2">
+    <link rel="icon" type="image/png" sizes="144x144" href="icons/icon-144x144.png?v=2">
+    <link rel="icon" type="image/png" sizes="152x152" href="icons/icon-152x152.png?v=2">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192x192.png?v=2">
+    <link rel="icon" type="image/png" sizes="384x384" href="icons/icon-384x384.png?v=2">
+    <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512x512.png?v=2">
     
     <!-- ====== APPLE TOUCH ICON ====== -->
-    <link rel="apple-touch-icon" sizes="57x57" href="/icons/icon-72x72.png?v=2">
-    <link rel="apple-touch-icon" sizes="114x114" href="/icons/icon-128x128.png?v=2">
-    <link rel="apple-touch-icon" sizes="144x144" href="/icons/icon-144x144.png?v=2">
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-192x192.png?v=2">
+    <link rel="apple-touch-icon" sizes="57x57" href="icons/icon-72x72.png?v=2">
+    <link rel="apple-touch-icon" sizes="114x114" href="icons/icon-128x128.png?v=2">
+    <link rel="apple-touch-icon" sizes="144x144" href="icons/icon-144x144.png?v=2">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-192x192.png?v=2">
     
-    <meta name="msapplication-TileImage" content="/icons/icon-144x144.png?v=2">
+    <meta name="msapplication-TileImage" content="icons/icon-144x144.png?v=2">
     <meta name="msapplication-TileColor" content="#facc15">
     
     <meta name="description" content="Coleção de Miniaturas Hot Wheels 1:64">
@@ -1826,7 +1826,7 @@
 
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js?v=2')
+                navigator.serviceWorker.register('sw.js')
                     .then((registration) => {
                         console.log('✅ Service Worker registrado:', registration);
                         if ('sync' in registration) {
