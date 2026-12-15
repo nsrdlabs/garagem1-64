@@ -3,11 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="refresh" content="0; url=/nsrdlabs.github.io/colecao.html">
+    <meta http-equiv="refresh" content="0; url=../colecao.html">
     <title>Redirecionando...</title>
 </head>
 <body>
     <p>Redirecionando para a coleção...</p>
-    <a href="/nsrdlabs.github.io/colecao.html">Clique aqui se não for redirecionado</a>
+    <a href="../colecao.html">Clique aqui se não for redirecionado</a>
+    <script>
+        // Preserva o ?uid=... ao redirecionar para a página da coleção
+        window.location.replace('../colecao.html' + window.location.search + window.location.hash);
+    </script>
 </body>
 </html>

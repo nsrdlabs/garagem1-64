@@ -2006,6 +2006,45 @@
             keys.forEach(key => { if (key.startsWith('cache_')) localStorage.removeItem(key); });
         }
 
+        // ========== COMPARTILHAR COLEÇÃO ==========
+        // Monta o link público a partir do endereço atual do app,
+        // para não quebrar se o domínio/pasta mudar de novo.
+        function linkColecaoPublica(uid) {
+            let base = window.location.pathname;
+            if (base.endsWith('.html')) {
+                base = base.slice(0, base.lastIndexOf('/') + 1);
+            } else if (!base.endsWith('/')) {
+                base += '/';
+            }
+            return `${window.location.origin}${base}colecao.html?uid=${uid}`;
+        }
+
+        // Publica/atualiza o retrato público da coleção e devolve o link.
+        // Usado pelo QR Code, pelo WhatsApp e pelo copiar link, para a
+        // página pública nunca ficar desatualizada.
+        async function publicarColecaoPublica(user) {
+            const perfilRef = doc(db, "perfis", user.uid);
+            const perfilDoc = await getDoc(perfilRef);
+            const displayName = perfilDoc.exists() ? perfilDoc.data().displayName : "Colecionador";
+            const totalUnidades = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
+            const carrosPublicos = todosCarros.map(c => ({
+                model: c.model,
+                series: c.series || '',
+                category: c.category,
+                qty: c.qty || 1,
+                photo: c.photo
+            }));
+            const publicRef = doc(db, "publicCollections", user.uid);
+            await setDoc(publicRef, {
+                displayName: displayName,
+                totalCarros: todosCarros.length,
+                totalUnidades: totalUnidades,
+                carros: carrosPublicos,
+                updatedAt: Date.now()
+            });
+            return { link: linkColecaoPublica(user.uid), totalUnidades };
+        }
+
         // ========== FUNÇÃO COPIAR LINK ==========
         window.copiarLinkColecao = async function() {
             const user = auth.currentUser;
@@ -2022,28 +2061,7 @@
             const textoOriginal = btn ? btn.innerHTML : 'Copiar Link';
             
             try {
-                const perfilRef = doc(db, "perfis", user.uid);
-                const perfilDoc = await getDoc(perfilRef);
-                const displayName = perfilDoc.exists() ? perfilDoc.data().displayName : "Colecionador";
-                const totalUnidades = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
-                const carrosPublicos = todosCarros.map(c => ({
-                    model: c.model,
-                    series: c.series || '',
-                    category: c.category,
-                    qty: c.qty || 1,
-                    photo: c.photo
-                }));
-                
-                const publicRef = doc(db, "publicCollections", user.uid);
-                await setDoc(publicRef, {
-                    displayName: displayName,
-                    totalCarros: todosCarros.length,
-                    totalUnidades: totalUnidades,
-                    carros: carrosPublicos,
-                    updatedAt: Date.now()
-                });
-                
-                const link = `https://garagem164.github.io/garagem1-64/colecao.html?uid=${user.uid}`;
+                const { link } = await publicarColecaoPublica(user);
                 
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     await navigator.clipboard.writeText(link);
@@ -4000,12 +4018,12 @@
                 showToast("Sua garagem está vazia!", "⚠️");
                 return;
             }
-            qrCodeLink = `https://garagem164.github.io/garagem1-64/colecao.html?uid=${user.uid}`;
             const modal = document.getElementById('qrModal');
             modal.style.display = 'flex';
             const container = document.getElementById('qrCodeContainer');
             container.innerHTML = '';
             try {
+                qrCodeLink = (await publicarColecaoPublica(user)).link;
                 qrCodeInstance = new QRCode(container, {
                     text: qrCodeLink,
                     width: 180,
@@ -4125,26 +4143,7 @@
                 btn.innerHTML = '<span class="loading-spinner"></span> Gerando link...';
             }
             try {
-                const perfilRef = doc(db, "perfis", user.uid);
-                const perfilDoc = await getDoc(perfilRef);
-                const displayName = perfilDoc.exists() ? perfilDoc.data().displayName : "Colecionador";
-                const totalUnidades = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
-                const carrosPublicos = todosCarros.map(c => ({
-                    model: c.model,
-                    series: c.series || '',
-                    category: c.category,
-                    qty: c.qty || 1,
-                    photo: c.photo
-                }));
-                const publicRef = doc(db, "publicCollections", user.uid);
-                await setDoc(publicRef, {
-                    displayName: displayName,
-                    totalCarros: todosCarros.length,
-                    totalUnidades: totalUnidades,
-                    carros: carrosPublicos,
-                    updatedAt: Date.now()
-                });
-                const link = `https://garagem164.github.io/garagem1-64/colecao.html?uid=${user.uid}`;
+                const { link, totalUnidades } = await publicarColecaoPublica(user);
                 const msg = `🏎️ *MINHA COLEÇÃO HOT WHEELS* 🏎️\n\n📦 ${todosCarros.length} carros\n📊 ${totalUnidades} unidades\n\n🔗 ${link}\n\n🏁 Garagem 1:64`;
                 window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
                 showToast("✅ Link gerado e WhatsApp aberto!", "📱");
