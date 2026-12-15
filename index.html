@@ -1972,6 +1972,127 @@
         let nomeModalAberto = false;
         
         let pendingPasteImage = null;
+        // ====== BUSCA DA COMUNIDADE (tokens normalizados) ======
+        function normalizeSearchText(texto) {
+            return String(texto || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toUpperCase()
+                .replace(/[^A-Z0-9]+/g, ' ')
+                .trim()
+                .replace(/\s+/g, ' ');
+        }
+
+        function buildSearchTokens(model, series, category) {
+            const palavras = normalizeSearchText(`${model || ''} ${series || ''} ${category || ''}`)
+                .split(' ')
+                .filter(p => p.length >= 2)
+                .slice(0, 12);
+            const tokens = new Set();
+            palavras.forEach(palavra => {
+                tokens.add(palavra);
+                for (let i = 3; i < palavra.length; i++) tokens.add(palavra.slice(0, i));
+            });
+            return [...tokens].slice(0, 60);
+        }
+
+        function matchSearchText(data, termoNormalizado) {
+            const termos = termoNormalizado.split(' ').filter(Boolean);
+            if (termos.length === 0) return false;
+            const texto = normalizeSearchText(`${data.model || ''} ${data.series || ''} ${data.category || ''}`);
+            const palavras = texto.split(' ');
+            return termos.every(termo =>
+                palavras.some(p => p.startsWith(termo)) || texto.includes(termo)
+            );
+        }
+
+        // Busca documentos da comunidade: primeiro pela query indexada de tokens
+        // (searchTokens array-contains) e, como documentos antigos podem não ter
+        // tokens, complementa com varredura paginada com teto de leitura.
+        async function buscarDocumentosComunidade(termoNormalizado, { somenteNegociaveis = false, tetoFallback = 1000 } = {}) {
+            const encontrados = new Map();
+            const adicionar = (docs) => docs.forEach(d => {
+                const ownerId = d.ref.parent.parent.id;
+                encontrados.set(`${ownerId}/${d.id}`, { ...d.data(), ownerId, docId: d.id });
+            });
+
+            const primeiraPalavra = termoNormalizado.split(' ')[0] || '';
+            if (primeiraPalavra.length >= 3) {
+                try {
+                    const qTokens = query(
+                        collectionGroup(db, "miniaturas"),
+                        where("searchTokens", "array-contains", primeiraPalavra),
+                        limit(300)
+                    );
+                    const snapTokens = await getDocs(qTokens);
+                    adicionar(snapTokens.docs);
+                } catch (e) {
+                    console.warn('Busca por tokens indisponível, usando varredura:', e);
+                }
+            }
+
+            try {
+                let ultimo = null;
+                let lidos = 0;
+                while (lidos < tetoFallback) {
+                    const lote = Math.min(200, tetoFallback - lidos);
+                    const restricoes = [];
+                    if (somenteNegociaveis) restricoes.push(where("negotiable", "==", true));
+                    if (ultimo) restricoes.push(startAfter(ultimo));
+                    restricoes.push(limit(lote));
+                    const snap = await getDocs(query(collectionGroup(db, "miniaturas"), ...restricoes));
+                    if (snap.empty) break;
+                    adicionar(snap.docs);
+                    lidos += snap.docs.length;
+                    ultimo = snap.docs[snap.docs.length - 1];
+                    if (snap.docs.length < lote) break;
+                }
+            } catch (e) {
+                console.warn('Varredura paginada falhou, tentando leitura única:', e);
+                if (encontrados.size === 0) {
+                    try {
+                        const restricoes = [];
+                        if (somenteNegociaveis) restricoes.push(where("negotiable", "==", true));
+                        restricoes.push(limit(tetoFallback));
+                        const snap = await getDocs(query(collectionGroup(db, "miniaturas"), ...restricoes));
+                        adicionar(snap.docs);
+                    } catch (e2) {
+                        console.warn('Leitura única da comunidade também falhou:', e2);
+                    }
+                }
+            }
+
+            return [...encontrados.values()];
+        }
+
+        // Backfill preguiçoso: grava searchTokens nos documentos antigos do
+        // próprio usuário, em segundo plano, uma vez por sessão por documento.
+        const backfillTokensTentados = new Set();
+        let backfillTokensAgendado = false;
+        function agendarBackfillSearchTokens() {
+            if (backfillTokensAgendado) return;
+            backfillTokensAgendado = true;
+            setTimeout(async () => {
+                backfillTokensAgendado = false;
+                const user = auth.currentUser;
+                if (!user) return;
+                const pendentes = todosCarros.filter(c =>
+                    c.id && !Array.isArray(c.searchTokens) && !backfillTokensTentados.has(`${user.uid}/${c.id}`)
+                );
+                for (let i = 0; i < pendentes.length; i += 10) {
+                    const lote = pendentes.slice(i, i + 10);
+                    await Promise.allSettled(lote.map(async (car) => {
+                        backfillTokensTentados.add(`${user.uid}/${car.id}`);
+                        const searchTokens = buildSearchTokens(car.model, car.series, car.category);
+                        const modelSearch = normalizeSearchText(car.model);
+                        await updateDoc(doc(db, "garagens", user.uid, "miniaturas", car.id), { searchTokens, modelSearch });
+                        car.searchTokens = searchTokens;
+                        car.modelSearch = modelSearch;
+                    }));
+                }
+            }, 1500);
+        }
+
         let qrCodeInstance = null;
         let qrCodeLink = '';
 
@@ -2393,6 +2514,8 @@
             btn.innerHTML = '<span class="loading-spinner"></span> Salvando...';
             
             try {
+                const searchTokens = buildSearchTokens(modelo, serie, categoria);
+                const modelSearch = normalizeSearchText(modelo);
                 const docRef = await addDoc(collection(db, "garagens", auth.currentUser.uid, "miniaturas"), { 
                     model: modelo,
                     series: serie,
@@ -2400,6 +2523,8 @@
                     qty: quantidade,
                     negotiable: false,
                     photo: photo,
+                    searchTokens: searchTokens,
+                    modelSearch: modelSearch,
                     createdAt: Date.now() 
                 });
                 
@@ -2411,6 +2536,8 @@
                     qty: quantidade,
                     negotiable: false,
                     photo: photo,
+                    searchTokens: searchTokens,
+                    modelSearch: modelSearch,
                     createdAt: Date.now()
                 };
                 todosCarros.unshift(novoCarro);
@@ -3248,6 +3375,7 @@
                             todosCarros = todosCarros.filter(c => novosMap.has(c.id));
                             renderGaragemPaginada();
                             if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
+                            agendarBackfillSearchTokens();
                         });
                     }
                 }
@@ -3258,7 +3386,7 @@
         // ====== FUNÇÃO DE SUGESTÃO COM VARIAÇÕES ======
         async function fetchSuggestions(val, boxId, isGlobal = false) {
             const sugBox = document.getElementById(boxId);
-            const searchVal = val.trim().toUpperCase();
+            const searchVal = normalizeSearchText(val);
             
             if (searchVal.length < 2) {
                 sugBox.style.display = 'none';
@@ -3267,10 +3395,7 @@
             }
             
             try {
-                const resultadosLocais = todosCarros.filter(car => {
-                    const modelo = (car.model || '').toUpperCase();
-                    return modelo.includes(searchVal);
-                });
+                const resultadosLocais = todosCarros.filter(car => matchSearchText(car, searchVal));
                 
                 if (resultadosLocais.length > 0 && !isGlobal) {
                     // Agrupar por modelo
@@ -3316,19 +3441,12 @@
                     return;
                 }
                 
-                const q = query(collectionGroup(db, "miniaturas"), limit(30));
-                const snap = await getDocs(q);
-                
-                let results = snap.docs.map(d => ({ 
-                    ...d.data(), 
-                    ownerId: d.ref.parent.parent.id, 
-                    docId: d.id 
-                }));
-                
-                results = results.filter(data => {
-                    const modelo = (data.model || '').toUpperCase();
-                    return modelo.includes(searchVal);
+                let results = await buscarDocumentosComunidade(searchVal, {
+                    somenteNegociaveis: isGlobal,
+                    tetoFallback: 500
                 });
+                
+                results = results.filter(data => matchSearchText(data, searchVal));
                 
                 if (isGlobal) {
                     results = results.filter(data => data.negotiable === true);
@@ -3512,16 +3630,20 @@
                     return;
                 }
                 
+                const searchTokens = buildSearchTokens(newModel, newSeries, newCategory);
+                const modelSearch = normalizeSearchText(newModel);
                 await updateDoc(doc(db, "garagens", user.uid, "miniaturas", editingCarId), { 
                     model: newModel, 
                     series: newSeries, 
                     category: newCategory, 
-                    qty: newQty 
+                    qty: newQty,
+                    searchTokens: searchTokens,
+                    modelSearch: modelSearch
                 });
                 
                 const index = todosCarros.findIndex(c => c.id === editingCarId);
                 if (index !== -1) {
-                    todosCarros[index] = { ...todosCarros[index], model: newModel, series: newSeries, category: newCategory, qty: newQty };
+                    todosCarros[index] = { ...todosCarros[index], model: newModel, series: newSeries, category: newCategory, qty: newQty, searchTokens: searchTokens, modelSearch: modelSearch };
                     renderGaragemPaginada();
                 }
                 
@@ -3613,16 +3735,17 @@
 
         window.forceGlobalSearch = async function() {
             const input = document.getElementById('globalSearchInput');
-            const val = input.value.trim().toUpperCase(); 
-            renderShopeeAds(val);
+            const val = normalizeSearchText(input.value); 
+            renderShopeeAds(input.value.trim().toUpperCase());
             if (val.length < 3) { if (val.length > 0) showToast("Digite pelo menos 3 letras", "🔍"); return; }
             const btn = document.getElementById('searchBtn');
             if (btn) { btn.disabled = true; btn.innerHTML = '<span class="loading-spinner"></span>'; }
             try {
-                const q = query(collectionGroup(db, "miniaturas"), where("negotiable", "==", true), limit(50));
-                const snap = await getDocs(q);
-                let results = snap.docs.map(d => ({ ...d.data(), ownerId: d.ref.parent.parent.id, docId: d.id }));
-                results = results.filter(data => data.model?.toUpperCase().includes(val));
+                let results = await buscarDocumentosComunidade(val, {
+                    somenteNegociaveis: true,
+                    tetoFallback: 1000
+                });
+                results = results.filter(data => data.negotiable === true && matchSearchText(data, val));
                 if (currentGlobalFilter !== 'TODOS') results = results.filter(data => data.category === currentGlobalFilter);
                 globalResults = results;
                 renderGlobalResults();
@@ -4173,6 +4296,7 @@
                     todosCarros = todosCarros.filter(c => novosMap.has(c.id));
                     renderGaragemPaginada();
                     if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
+                    agendarBackfillSearchTokens();
                 });
             } else {
                 document.getElementById('authScreen').style.display = 'flex';
