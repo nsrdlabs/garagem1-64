@@ -2276,6 +2276,10 @@
                 [['TODOS', 'Todos'], ['tenho', '✅ Já tenho'], ['procurando', '🎯 Procurando'], ['faltam', 'Faltam']],
                 cacaFiltroEstado, 'estado');
 
+            // Lista visível atual (ordem + filtros/busca): é nela que o
+            // lightbox da caça navega com as setas.
+            window.cacaListaAtual = filtrados;
+
             if (filtrados.length === 0) {
                 listaEl.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🔍 Nenhum item da caça com esses filtros</p></div>`;
                 return;
@@ -2289,7 +2293,7 @@
                     : `<button onclick="toggleCacaProcurando(${jsArg(item.chave)})" aria-pressed="${estado === 'procurando' ? 'true' : 'false'}" class="px-4 py-2 rounded-xl text-[9px] font-black uppercase transition-all active:scale-95 ${estado === 'procurando' ? 'bg-yellow-400 text-black' : 'bg-zinc-800/50 text-zinc-400 border border-zinc-800'} ${cacaSalvando ? 'opacity-50' : ''}">🎯 Procurando${estado === 'procurando' ? ' ✓' : ''}</button>`;
                 return `
                     <div class="hw-card p-3 flex gap-3 items-center ${estado === 'tenho' ? 'border-emerald-500/50' : ''}">
-                        <img src="${safePhotoSrc((window.CACA_FOTOS || {})[item.chave])}" alt="${escapeHtml(item.modelo)}" loading="lazy" class="w-[72px] h-[90px] rounded-2xl object-contain bg-white shadow-lg shrink-0">
+                        <img src="${safePhotoSrc((window.CACA_FOTOS || {})[item.chave])}" alt="${escapeHtml(item.modelo)}" loading="lazy" onclick="openCacaLightbox(${jsArg(item.chave)})" class="w-[72px] h-[90px] rounded-2xl object-contain bg-white shadow-lg shrink-0 cursor-pointer">
                         <div class="flex-1 min-w-0">
                             <div class="flex items-start gap-2">
                                 <span class="px-2 py-0.5 rounded-full text-[8px] font-black uppercase shrink-0 ${seloTipo}">${escapeHtml(item.tipo)}</span>
@@ -2302,6 +2306,35 @@
                     </div>`;
             }).join('');
         }
+        // Ampliar foto da caça: reutiliza o MESMO lightbox da Garagem
+        // (#lightbox, setas em loop, contador, infos). Os itens visíveis
+        // (ordem + filtros/busca atuais) são mapeados para o formato que
+        // updateLightbox() já espera ({model, category, series, photo}).
+        // Se as fotos ainda não carregaram, avisa e não abre (o clique
+        // seguinte, com caca-fotos.js já carregado, abre normalmente).
+        window.openCacaLightbox = function(chave) {
+            if (!window.CACA_FOTOS) {
+                carregarCacaFotos();
+                showToast(cacaFotosFalhou ? "Fotos indisponíveis no momento" : "Carregando fotos...", "⏳");
+                return;
+            }
+            const visiveis = (window.cacaListaAtual && window.cacaListaAtual.length)
+                ? window.cacaListaAtual : CACA_ITENS;
+            const index = visiveis.findIndex(item => item.chave === chave);
+            if (index === -1) return;
+            currentLightboxType = 'caca';
+            currentListForLightbox = visiveis.map(item => ({
+                model: item.modelo,
+                category: `${item.tipo} • ${item.ano}`,
+                series: item.serie,
+                photo: window.CACA_FOTOS[item.chave]
+            }));
+            lightboxIndex = index;
+            updateLightbox();
+            document.getElementById('lightbox').classList.add('active');
+            document.body.style.overflow = 'hidden';
+        };
+
         window.renderCaca = renderCaca;
 
         window.setCacaFiltro = function(grupo, valor) {
@@ -3696,6 +3729,13 @@
             lightboxIndex = (lightboxIndex + dir + currentListForLightbox.length) % currentListForLightbox.length; 
             updateLightbox(); 
         };
+
+        document.addEventListener('keydown', function(e) {
+            if (!document.getElementById('lightbox').classList.contains('active')) return;
+            if (e.key === 'ArrowLeft') changeLightboxImg(-1);
+            else if (e.key === 'ArrowRight') changeLightboxImg(1);
+            else if (e.key === 'Escape') closeLightbox();
+        });
 
         function updateLightbox() {
             if (!currentListForLightbox || currentListForLightbox.length === 0 || lightboxIndex >= currentListForLightbox.length) {
