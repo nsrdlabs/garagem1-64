@@ -1829,39 +1829,12 @@
                 navigator.serviceWorker.register('sw.js')
                     .then((registration) => {
                         console.log('✅ Service Worker registrado:', registration);
-                        if ('sync' in registration) {
-                            registration.sync.register('sync-carros')
-                                .then(() => console.log('✅ Sync registrado'))
-                                .catch(err => console.log('Sync não suportado:', err));
-                        }
                     })
                     .catch((error) => {
                         console.log('❌ Falha no registro do SW:', error);
                     });
             });
         }
-
-        async function requestNotificationPermission() {
-            if ('Notification' in window && 'serviceWorker' in navigator) {
-                const permission = await Notification.requestPermission();
-                if (permission === 'granted') {
-                    try {
-                        const registration = await navigator.serviceWorker.ready;
-                        const subscription = await registration.pushManager.subscribe({
-                            userVisibleOnly: true,
-                            applicationServerKey: 'BLAhX9Yx8pBf9WgxVqWEHl7k5JQG8Pmz5M8YnXk7J5K9qL2XpR3SxWvQYtUzN6M8aBcDfGhIjKlMnOpQrStUvWx'
-                        });
-                        console.log('✅ Push subscription:', subscription);
-                    } catch (err) {
-                        console.log('Push não suportado:', err);
-                    }
-                }
-            }
-        }
-
-        document.addEventListener('userLoggedIn', () => {
-            requestNotificationPermission();
-        });
 
         // ============================================
         // ====== INSTALAÇÃO PWA ======================
@@ -3439,16 +3412,6 @@
             }
         }
 
-        window.showToast = function(msg, icon = '✨') {
-            const toast = document.getElementById('hwToast');
-            if (toast) {
-                document.getElementById('toastMsg').innerText = msg;
-                document.getElementById('toastIcon').innerText = icon;
-                toast.classList.add('show');
-                setTimeout(() => toast.classList.remove('show'), 3000);
-            }
-        };
-
         const vibrate = () => { if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(50); };
 
         window.customConfirm = function(title, msg, callback, cancelCallback) {
@@ -3738,13 +3701,7 @@
                     await Promise.all(deleteCarPromises);
                     await deleteDoc(doc(db, "garagens", user.uid));
                     await deleteDoc(doc(db, "perfis", user.uid)).catch(() => {});
-                    const publicProfile = await getDoc(doc(db, "publicProfiles", user.uid));
-                    if (publicProfile.exists()) {
-                        const slug = publicProfile.data().slug;
-                        if (slug) await deleteDoc(doc(db, "publicSlugs", slug)).catch(() => {});
-                        await deleteDoc(doc(db, "publicProfiles", user.uid));
-                        await deleteDoc(doc(db, "publicCollections", user.uid)).catch(() => {});
-                    }
+                    await deleteDoc(doc(db, "publicCollections", user.uid)).catch(() => {});
                     await deleteUser(user);
                     localStorage.clear();
                     sessionStorage.clear();
@@ -4207,7 +4164,6 @@
         if (temaBtn) temaBtn.addEventListener('click', alternarTema);
         carregarTema();
 
-        window.focusPasteInput = focusPasteInput;
 
         // ====== INICIALIZAÇÃO DO CARREGAMENTO ======
         async function carregarGaragemPaginada(resetar = true) {

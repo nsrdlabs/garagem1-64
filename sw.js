@@ -1,5 +1,5 @@
 // ====== SERVICE WORKER ======
-const CACHE_NAME = 'garagem164-v4';
+const CACHE_NAME = 'garagem164-v5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -116,109 +116,6 @@ self.addEventListener('fetch', event => {
           });
       })
   );
-});
-
-// ====== SYNC PARA DADOS OFFLINE ======
-self.addEventListener('sync', event => {
-  if (event.tag === 'sync-carros') {
-    console.log('🔄 Sincronizando dados offline...');
-    event.waitUntil(syncCarros());
-  }
-});
-
-async function syncCarros() {
-  try {
-    // Busca dados pendentes no IndexedDB ou localStorage
-    const pendingData = await getPendingData();
-    if (pendingData && pendingData.length > 0) {
-      console.log(`📤 Sincronizando ${pendingData.length} itens pendentes...`);
-      // Aqui você pode enviar os dados para o servidor
-      // await enviarDadosParaServidor(pendingData);
-      // Limpa dados pendentes após sincronizar
-      await clearPendingData();
-    }
-    console.log('✅ Sincronização concluída!');
-  } catch (error) {
-    console.error('❌ Erro na sincronização:', error);
-  }
-}
-
-// Funções auxiliares para dados offline (exemplo)
-function getPendingData() {
-  return new Promise((resolve) => {
-    // Exemplo com localStorage
-    try {
-      const data = localStorage.getItem('pendingCarros');
-      resolve(data ? JSON.parse(data) : []);
-    } catch {
-      resolve([]);
-    }
-  });
-}
-
-function clearPendingData() {
-  return new Promise((resolve) => {
-    try {
-      localStorage.removeItem('pendingCarros');
-      resolve();
-    } catch {
-      resolve();
-    }
-  });
-}
-
-// ====== NOTIFICAÇÕES PUSH ======
-self.addEventListener('push', event => {
-  console.log('📨 Push recebido:', event);
-  const data = event.data ? event.data.json() : {};
-  const title = data.title || 'Garagem 1:64';
-  const options = {
-    body: data.body || 'Novas atualizações na sua coleção!',
-    icon: './icons/icon-192x192.png',
-    badge: './icons/icon-72x72.png',
-    vibrate: [200, 100, 200],
-    data: {
-      url: data.url || '/'
-    },
-    actions: [
-      {
-        action: 'open',
-        title: 'Abrir'
-      },
-      {
-        action: 'close',
-        title: 'Fechar'
-      }
-    ]
-  };
-  event.waitUntil(
-    self.registration.showNotification(title, options)
-  );
-});
-
-// ====== CLIQUE EM NOTIFICAÇÃO ======
-self.addEventListener('notificationclick', event => {
-  console.log('📨 Notificação clicada:', event);
-  event.notification.close();
-  
-  if (event.action === 'open' || !event.action) {
-    const url = event.notification.data?.url || '/';
-    event.waitUntil(
-      clients.matchAll({ type: 'window' })
-        .then(windowClients => {
-          // Verifica se já tem uma janela aberta
-          for (let client of windowClients) {
-            if (client.url === url && 'focus' in client) {
-              return client.focus();
-            }
-          }
-          // Se não, abre uma nova
-          if (clients.openWindow) {
-            return clients.openWindow(url);
-          }
-        })
-    );
-  }
 });
 
 // ====== MENSAGENS ======
