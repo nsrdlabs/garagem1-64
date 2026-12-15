@@ -682,6 +682,29 @@
     <div id="toast" class="toast"></div>
 
     <script>
+        // ====== SEGURANÇA: ESCAPE DE DADOS DO USUÁRIO (anti-XSS) ======
+        window.escapeHtml = function (valor) {
+            return String(valor ?? '').replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        };
+        // Argumento seguro para onclick="fn(...)": JSON.stringify gera a string JS
+        // e o escapeHtml protege o atributo; o navegador decodifica as entidades
+        // antes de executar, então apóstrofos (Duck N' Roll) continuam funcionando.
+        window.jsArg = function (valor) {
+            return window.escapeHtml(JSON.stringify(String(valor ?? '')));
+        };
+        window.isSafePhotoUrl = function (valor) {
+            return /^(data:image\/|https:\/\/)/i.test(String(valor ?? '').trim());
+        };
+        window.safePhotoUrl = function (valor) {
+            const url = String(valor ?? '').trim();
+            return window.isSafePhotoUrl(url) ? url : 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%231a1a2e%22/%3E%3Ctext x=%22100%22 y=%22100%22 text-anchor=%22middle%22 fill=%22%2371717a%22 font-size=%2240%22%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E';
+        };
+        window.safePhotoSrc = function (valor) {
+            return window.escapeHtml(window.safePhotoUrl(valor));
+        };
+
         // Configuração Firebase
         const firebaseConfig = {
             apiKey: "AIzaSyBVK38FbPuwDAWHsILQSAFtRR5DhCo1w3Q",
@@ -782,7 +805,7 @@
             const car = lightboxList[lightboxIndex];
             if (!car) return;
             
-            document.getElementById('lightboxImg').src = car.photo || '';
+            document.getElementById('lightboxImg').src = safePhotoUrl(car.photo);
             document.getElementById('lightboxModelo').textContent = car.model || 'Modelo';
             document.getElementById('lightboxCategoria').textContent = `${car.category}${car.series ? ` • ${car.series}` : ''}`;
             document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${lightboxList.length}`;
@@ -803,7 +826,7 @@
             lightboxIndex = (lightboxIndex + direcao + lightboxList.length) % lightboxList.length;
             const car = lightboxList[lightboxIndex];
             
-            document.getElementById('lightboxImg').src = car.photo || '';
+            document.getElementById('lightboxImg').src = safePhotoUrl(car.photo);
             document.getElementById('lightboxModelo').textContent = car.model || 'Modelo';
             document.getElementById('lightboxCategoria').textContent = `${car.category}${car.series ? ` • ${car.series}` : ''}`;
             document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${lightboxList.length}`;
@@ -858,7 +881,7 @@
 
                 const cats = ['TODOS', ...new Set(todosCarros.map(c => c.category))];
                 document.getElementById('filters').innerHTML = cats.map(c => 
-                    `<button onclick="setFilter('${c}')" class="filter-btn ${currentFilter === c ? 'active' : ''}">${c}</button>`
+                    `<button onclick="setFilter(${jsArg(c)})" class="filter-btn ${currentFilter === c ? 'active' : ''}">${escapeHtml(c)}</button>`
                 ).join('');
 
                 renderCarros();
@@ -889,18 +912,18 @@
             vazio.style.display = 'none';
             grid.innerHTML = filtered.map((car, index) => {
                 let imgSrc = car.photo;
-                if (!imgSrc || imgSrc === '' || imgSrc.length > 100000) {
+                if (!imgSrc || imgSrc === '' || imgSrc.length > 100000 || !isSafePhotoUrl(imgSrc)) {
                     imgSrc = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%231a1a2e%22/%3E%3Ctext x=%22100%22 y=%22100%22 text-anchor=%22middle%22 fill=%22%2371717a%22 font-size=%2240%22%3E🚗%3C/text%3E%3C/svg%3E';
                 }
                 return `
                 <div class="album-card" onclick="abrirLightbox(${index})">
                     <div class="img-container">
-                        <img src="${imgSrc}" alt="${car.model}" loading="lazy" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%231a1a2e%22/%3E%3Ctext x=%22100%22 y=%22100%22 text-anchor=%22middle%22 fill=%22%2371717a%22 font-size=%2240%22%3E🚗%3C/text%3E%3C/svg%3E'">
+                        <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(car.model)}" loading="lazy" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%231a1a2e%22/%3E%3Ctext x=%22100%22 y=%22100%22 text-anchor=%22middle%22 fill=%22%2371717a%22 font-size=%2240%22%3E🚗%3C/text%3E%3C/svg%3E'">
                     </div>
                     <div class="info">
-                        <div class="album-card-title" title="${car.model}">${car.model}</div>
-                        <div class="album-card-sub" title="${car.category}${car.series ? ` • ${car.series}` : ''}">${car.category}${car.series ? ` • ${car.series}` : ''}</div>
-                        <div class="album-card-qty">x${car.qty || 1}</div>
+                        <div class="album-card-title" title="${escapeHtml(car.model)}">${escapeHtml(car.model)}</div>
+                        <div class="album-card-sub" title="${escapeHtml(car.category)}${car.series ? ` • ${escapeHtml(car.series)}` : ''}">${escapeHtml(car.category)}${car.series ? ` • ${escapeHtml(car.series)}` : ''}</div>
+                        <div class="album-card-qty">x${Number(car.qty) || 1}</div>
                     </div>
                 </div>
             `}).join('');

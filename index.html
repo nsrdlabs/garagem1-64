@@ -1818,6 +1818,29 @@
 
     <!-- ====== REGISTRO DO SERVICE WORKER ====== -->
     <script>
+        // ====== SEGURANÇA: ESCAPE DE DADOS DO USUÁRIO (anti-XSS) ======
+        window.escapeHtml = function (valor) {
+            return String(valor ?? '').replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        };
+        // Argumento seguro para onclick="fn(...)": JSON.stringify gera a string JS
+        // e o escapeHtml protege o atributo; o navegador decodifica as entidades
+        // antes de executar, então apóstrofos (Duck N' Roll) continuam funcionando.
+        window.jsArg = function (valor) {
+            return window.escapeHtml(JSON.stringify(String(valor ?? '')));
+        };
+        window.isSafePhotoUrl = function (valor) {
+            return /^(data:image\/|https:\/\/)/i.test(String(valor ?? '').trim());
+        };
+        window.safePhotoUrl = function (valor) {
+            const url = String(valor ?? '').trim();
+            return window.isSafePhotoUrl(url) ? url : 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22%3E%3Crect width=%22200%22 height=%22200%22 fill=%22%231a1a2e%22/%3E%3Ctext x=%22100%22 y=%22100%22 text-anchor=%22middle%22 fill=%22%2371717a%22 font-size=%2240%22%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E';
+        };
+        window.safePhotoSrc = function (valor) {
+            return window.escapeHtml(window.safePhotoUrl(valor));
+        };
+
         window.addEventListener('load', () => {
             setTimeout(() => {
                 document.getElementById('splash-screen').classList.add('hidden');
@@ -2326,11 +2349,11 @@
             btnContainer.appendChild(btnCancelar);
             
             // Configurar modal
-            title.innerHTML = `"${modelo}" já existe!`;
+            title.innerHTML = `"${escapeHtml(modelo)}" já existe!`;
             text.innerHTML = `
                 <div class="text-left text-[10px] text-zinc-400 space-y-2">
                     <p>📦 Você já tem <span class="text-yellow-400 font-bold">${variacoes.length}</span> variação(ões) deste modelo.</p>
-                    <p>📊 Total de unidades: <span class="text-yellow-400 font-bold">${variacoes.reduce((acc, c) => acc + (c.qty || 1), 0)}</span></p>
+                    <p>📊 Total de unidades: <span class="text-yellow-400 font-bold">${variacoes.reduce((acc, c) => acc + (Number(c.qty) || 1), 0)}</span></p>
                     <p class="text-[8px] text-zinc-500 mt-2">Como deseja proceder?</p>
                 </div>
             `;
@@ -2797,7 +2820,7 @@
             const nomeHeader = document.getElementById('userNameHeader');
             if (nomeHeader) {
                 if (currentUserDisplayName && currentUserDisplayName.trim() !== "" && currentUserDisplayName !== "COLECIONADOR") {
-                    nomeHeader.innerHTML = `👤 ${currentUserDisplayName}`;
+                    nomeHeader.innerHTML = `👤 ${escapeHtml(currentUserDisplayName)}`;
                 } else {
                     nomeHeader.innerHTML = `👤 COLECIONADOR`;
                 }
@@ -2911,7 +2934,7 @@
                 } else {
                     albumGrid.innerHTML = carrosPagina.map((car) => {
                         const globalIndex = carrosAlbum.findIndex(c => c.id === car.id);
-                        return `<div class="album-card" onclick="openLightbox(${globalIndex}, 'garage')"><img src="${car.photo}" loading="lazy"><div class="album-card-title">${car.model}</div></div>`;
+                        return `<div class="album-card" onclick="openLightbox(${globalIndex}, 'garage')"><img src="${safePhotoSrc(car.photo)}" loading="lazy"><div class="album-card-title">${escapeHtml(car.model)}</div></div>`;
                     }).join('');
                 }
             }
@@ -2950,7 +2973,7 @@
             
             if (filterContainer) {
                 filterContainer.innerHTML = cats.map(c => 
-                    `<button onclick="setFilter('${c}')" class="filter-btn ${currentFilter === c ? 'active' : ''}">${c}</button>`
+                    `<button onclick="setFilter(${jsArg(c)})" class="filter-btn ${currentFilter === c ? 'active' : ''}">${escapeHtml(c)}</button>`
                 ).join('');
             }
             
@@ -2993,23 +3016,23 @@
                 if (carrosFiltrados.length === 0 && todosCarros.length === 0) {
                     hwListContainer.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🚗 Sua garagem está vazia!<br>Clique em NOVO para adicionar seu primeiro Hot Wheels</p></div>`;
                 } else if (carrosFiltrados.length === 0) {
-                    hwListContainer.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🔍 Nenhum carro encontrado para "${termoBusca}"</p></div>`;
+                    hwListContainer.innerHTML = `<div class="hw-card p-8 text-center"><p class="text-zinc-500 text-[10px] uppercase font-black">🔍 Nenhum carro encontrado para "${escapeHtml(termoBusca)}"</p></div>`;
                 } else {
                     hwListContainer.innerHTML = carrosFiltrados.map((car, i) => {
                         const variacoesCount = todosCarros.filter(c => c.model === car.model).length;
                         const badgeVariacoes = variacoesCount > 1 ? `<span class="ml-1 text-[8px] text-emerald-400">(${variacoesCount} var.)</span>` : '';
                         return `
                             <div class="hw-card p-4 flex gap-4 items-center">
-                                <img src="${car.photo}" onclick="openLightbox(${i}, 'garage')" class="w-20 h-20 rounded-2xl object-cover shadow-lg cursor-pointer">
+                                <img src="${safePhotoSrc(car.photo)}" onclick="openLightbox(${i}, 'garage')" class="w-20 h-20 rounded-2xl object-cover shadow-lg cursor-pointer">
                                 <div class="flex-1 min-w-0">
                                     <div class="flex justify-between items-start">
-                                        <h4 class="font-black uppercase text-xs truncate text-white">${car.model || 'Sem modelo'} ${badgeVariacoes}</h4>
-                                        <button onclick="removeHW('${car.id}')" class="delete-btn" title="Remover carro">✕</button>
+                                        <h4 class="font-black uppercase text-xs truncate text-white">${escapeHtml(car.model || 'Sem modelo')} ${badgeVariacoes}</h4>
+                                        <button onclick="removeHW(${jsArg(car.id)})" class="delete-btn" title="Remover carro">✕</button>
                                     </div>
-                                    <p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${car.category || 'Sem categoria'}</p>
+                                    <p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${escapeHtml(car.category || 'Sem categoria')}</p>
                                     <div class="flex items-center justify-between mt-3">
-                                        <span class="font-racing text-white text-sm"><span class="text-zinc-500 text-[8px]">QTD:</span> ${car.qty || 1}</span>
-                                        <button onclick="editCar('${car.id}', '${(car.model || '').replace(/'/g, "\\'")}', '${(car.series || '').replace(/'/g, "\\'")}', '${car.category || ''}', ${car.qty || 1})" class="edit-btn" title="Editar carro">✏️</button>
+                                        <span class="font-racing text-white text-sm"><span class="text-zinc-500 text-[8px]">QTD:</span> ${Number(car.qty) || 1}</span>
+                                        <button onclick="editCar(${jsArg(car.id)}, ${jsArg(car.model || '')}, ${jsArg(car.series || '')}, ${jsArg(car.category || '')}, ${Number(car.qty) || 1})" class="edit-btn" title="Editar carro">✏️</button>
                                     </div>
                                 </div>
                             </div>`;
@@ -3096,14 +3119,14 @@
                 closeLightbox();
                 return;
             }
-            document.getElementById('lightboxImg').src = car.photo;
-            document.getElementById('lightboxModelo').innerHTML = car.model || 'Modelo não informado';
-            document.getElementById('lightboxCategoria').innerHTML = `${car.category || ''}${car.series ? ` • ${car.series}` : ''}`;
+            document.getElementById('lightboxImg').src = safePhotoUrl(car.photo);
+            document.getElementById('lightboxModelo').innerHTML = escapeHtml(car.model || 'Modelo não informado');
+            document.getElementById('lightboxCategoria').innerHTML = `${escapeHtml(car.category || '')}${car.series ? ` • ${escapeHtml(car.series)}` : ''}`;
             document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${currentListForLightbox.length}`;
             
             const actionArea = document.getElementById('lightboxActionArea');
             if (currentLightboxType === 'meus') {
-                actionArea.innerHTML = `<button onclick="toggleNegotiable('${car.id}', ${car.negotiable})" class="w-full py-5 rounded-2xl font-racing uppercase italic shadow-2xl ${car.negotiable ? 'bg-red-600 text-white' : 'bg-emerald-500 text-black'} active:scale-95 transition-all">${car.negotiable ? 'Remover Oferta' : 'Ofertar na Rede'}</button>`;
+                actionArea.innerHTML = `<button onclick="toggleNegotiable(${jsArg(car.id)}, ${car.negotiable ? 'true' : 'false'})" class="w-full py-5 rounded-2xl font-racing uppercase italic shadow-2xl ${car.negotiable ? 'bg-red-600 text-white' : 'bg-emerald-500 text-black'} active:scale-95 transition-all">${car.negotiable ? 'Remover Oferta' : 'Ofertar na Rede'}</button>`;
             } else {
                 actionArea.innerHTML = '';
             }
@@ -3268,15 +3291,15 @@
                         variacoesMostrar.forEach((item) => {
                             const seriesText = item.series ? item.series : 'Sem série';
                             const onclickAttr = isGlobal ? 
-                                `selectGlobal('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}', '${item.ownerId || ''}')` :
-                                `selectNew('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}')`;
+                                `selectGlobal(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')}, ${jsArg(item.ownerId || '')})` :
+                                `selectNew(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')})`;
                             
                             html += `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}">
-                                <img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md">
+                                <img src="${safePhotoSrc(item.photo)}" class="w-12 h-12 rounded-xl object-cover shadow-md">
                                 <div class="text-[10px] font-black uppercase flex-1">
-                                    <p class="text-white">${item.model}</p>
+                                    <p class="text-white">${escapeHtml(item.model)}</p>
                                     <p class="text-yellow-500 mt-0.5 text-[8px]">
-                                        ${seriesText} • ${item.category || 'MAINLINE'}
+                                        ${escapeHtml(seriesText)} • ${escapeHtml(item.category || 'MAINLINE')}
                                         ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
                                     </p>
                                 </div>
@@ -3328,15 +3351,15 @@
                     variacoesMostrar.forEach((item) => {
                         const seriesText = item.series ? item.series : 'Sem série';
                         const onclickAttr = isGlobal ? 
-                            `selectGlobal('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}', '${item.ownerId}')` :
-                            `selectNew('${item.model.replace(/'/g, "\\'")}', '${item.photo || ''}', '${(item.series || '').replace(/'/g, "\\'")}', '${item.category || 'MAINLINE'}')`;
+                            `selectGlobal(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')}, ${jsArg(item.ownerId)})` :
+                            `selectNew(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')})`;
                         
                         html += `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}">
-                            <img src="${item.photo || ''}" class="w-12 h-12 rounded-xl object-cover shadow-md">
+                            <img src="${safePhotoSrc(item.photo)}" class="w-12 h-12 rounded-xl object-cover shadow-md">
                             <div class="text-[10px] font-black uppercase flex-1">
-                                <p class="text-white">${item.model}</p>
+                                <p class="text-white">${escapeHtml(item.model)}</p>
                                 <p class="text-yellow-500 mt-0.5 text-[8px]">
-                                    ${seriesText} • ${item.category || 'MAINLINE'}
+                                    ${escapeHtml(seriesText)} • ${escapeHtml(item.category || 'MAINLINE')}
                                     ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
                                 </p>
                             </div>
@@ -3358,9 +3381,9 @@
             document.getElementById('hwModel').value = m; 
             document.getElementById('hwSeries').value = s || ''; 
             document.getElementById('hwCategory').value = c || 'MAINLINE'; 
-            document.getElementById('selectedCategoryText').innerHTML = c || 'MAINLINE';
+            document.getElementById('selectedCategoryText').innerHTML = escapeHtml(c || 'MAINLINE');
             document.getElementById('newModelSuggestions').style.display = 'none'; 
-            if(p && p !== '') { 
+            if(p && isSafePhotoUrl(p)) { 
                 currentPhoto = p; 
                 document.getElementById('imgPreview').src = p; 
                 document.getElementById('previewContainer').classList.remove('hidden'); 
@@ -3452,10 +3475,10 @@
             if (negotiablesContainer) {
                 negotiablesContainer.innerHTML = todosCarros.map((car, i) => `
                     <div class="hw-card p-4 flex gap-4 items-center ${car.negotiable ? 'border-emerald-500/50' : ''}">
-                        <img src="${car.photo}" onclick="openLightbox(${i}, 'meus')" class="w-14 h-14 rounded-xl object-cover cursor-pointer">
+                        <img src="${safePhotoSrc(car.photo)}" onclick="openLightbox(${i}, 'meus')" class="w-14 h-14 rounded-xl object-cover cursor-pointer">
                         <div class="flex-1">
-                            <h5 class="text-[10px] font-black uppercase text-white truncate">${car.model}</h5>
-                            <button onclick="toggleNegotiable('${car.id}', ${car.negotiable})" class="mt-2 px-4 py-2 rounded-xl text-[8px] font-black uppercase transition-all ${car.negotiable ? 'bg-red-950 text-red-400' : 'bg-emerald-950 text-emerald-400'} active:scale-95">
+                            <h5 class="text-[10px] font-black uppercase text-white truncate">${escapeHtml(car.model)}</h5>
+                            <button onclick="toggleNegotiable(${jsArg(car.id)}, ${car.negotiable ? 'true' : 'false'})" class="mt-2 px-4 py-2 rounded-xl text-[8px] font-black uppercase transition-all ${car.negotiable ? 'bg-red-950 text-red-400' : 'bg-emerald-950 text-emerald-400'} active:scale-95">
                                 ${car.negotiable ? 'Remover Oferta' : 'Ofertar Troca'}
                             </button>
                         </div>
@@ -3610,7 +3633,7 @@
         window.renderGlobalResults = function() {
             const listContainer = document.getElementById('hwListGlobal');
             const searchTerm = document.getElementById('globalSearchInput').value.toUpperCase();
-            let html = globalResults.map((car, i) => `<div class="hw-card p-4 flex gap-4 items-center"><img src="${car.photo}" onclick="openLightbox(${i}, 'global')" class="w-16 h-16 rounded-xl object-cover cursor-pointer"><div class="flex-1"><h4 class="font-black uppercase text-xs truncate text-white">${car.model}</h4><p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${car.category}</p><button onclick="interessar(${i})" class="mt-2 bg-emerald-600 text-white font-black text-[9px] px-4 py-2 rounded-lg uppercase active:scale-95 transition-all">Ver Contato</button></div></div>`).join('');
+            let html = globalResults.map((car, i) => `<div class="hw-card p-4 flex gap-4 items-center"><img src="${safePhotoSrc(car.photo)}" onclick="openLightbox(${i}, 'global')" class="w-16 h-16 rounded-xl object-cover cursor-pointer"><div class="flex-1"><h4 class="font-black uppercase text-xs truncate text-white">${escapeHtml(car.model)}</h4><p class="text-yellow-400 text-[8px] font-black uppercase mt-1">${escapeHtml(car.category)}</p><button onclick="interessar(${i})" class="mt-2 bg-emerald-600 text-white font-black text-[9px] px-4 py-2 rounded-lg uppercase active:scale-95 transition-all">Ver Contato</button></div></div>`).join('');
             if (globalResults.length === 0 && searchTerm.length >= 3) html = `<div class="p-8 text-center bg-zinc-900/30 rounded-3xl border border-zinc-800"><h3 class="text-zinc-500 font-racing uppercase italic mb-4">Nenhum resultado na comunidade</h3><p class="text-[10px] text-zinc-600">Que tal buscar na Shopee?</p></div>`;
             if (listContainer) listContainer.innerHTML = html;
         };
@@ -3625,7 +3648,7 @@
             const links = generateShopeeLinks(searchTerm);
             let adsHtml = `<div class="shopee-card rounded-2xl p-4 mt-4"><div class="flex items-center gap-2 mb-3"><span class="text-[#ee4d2d] text-xl">🛒</span><h4 class="text-[10px] font-black uppercase text-[#ee4d2d] tracking-widest">COMPRE NA SHOPEE - APOIE O PROJETO</h4></div><div class="space-y-2">`;
             links.forEach(link => {
-                adsHtml += `<a href="${link.url}" target="${link.target}" rel="noopener noreferrer" class="flex items-center justify-between p-3 bg-orange-500/10 rounded-xl border border-orange-500/20 hover:border-orange-500/50 transition-all group"><div class="flex items-center gap-3"><span class="text-xl">${link.icon}</span><span class="text-[11px] font-black uppercase text-white group-hover:text-[#ee4d2d] transition-colors">${link.name}</span></div><span class="text-[#ee4d2d] text-sm">→</span></a>`;
+                adsHtml += `<a href="${escapeHtml(link.url)}" target="${escapeHtml(link.target)}" rel="noopener noreferrer" class="flex items-center justify-between p-3 bg-orange-500/10 rounded-xl border border-orange-500/20 hover:border-orange-500/50 transition-all group"><div class="flex items-center gap-3"><span class="text-xl">${escapeHtml(link.icon)}</span><span class="text-[11px] font-black uppercase text-white group-hover:text-[#ee4d2d] transition-colors">${escapeHtml(link.name)}</span></div><span class="text-[#ee4d2d] text-sm">→</span></a>`;
             });
             adsHtml += `</div><div class="mt-3 pt-2 border-t border-orange-500/20"><p class="text-[8px] text-zinc-500 uppercase text-center">🔗 Links de afiliado - Você ajuda o app a continuar grátis!</p></div></div>`;
             container.innerHTML = adsHtml;
@@ -3649,10 +3672,10 @@
             box.innerHTML = "";
             if(prof.exists()) {
                 const d = prof.data();
-                if(d.whatsapp) box.innerHTML += `<div class="space-y-1"><p class="text-[9px] text-zinc-500 uppercase font-black">WhatsApp</p><div class="flex gap-2"><input type="text" readonly value="${d.whatsapp}" class="bg-zinc-950 p-3 rounded-xl flex-1 text-xs font-bold text-white border border-zinc-800"><button onclick="copyAndClose('${d.whatsapp}')" class="bg-emerald-500 text-black font-black px-4 rounded-xl text-[9px] uppercase active:scale-95 transition-all">Copiar</button></div></div>`;
-                if(d.email) box.innerHTML += `<div class="space-y-1 mt-4"><p class="text-[9px] text-zinc-500 uppercase font-black">E-mail</p><div class="flex gap-2"><input type="text" readonly value="${d.email}" class="bg-zinc-950 p-3 rounded-xl flex-1 text-xs font-bold text-white border border-zinc-800"><button onclick="copyAndClose('${d.email}')" class="bg-emerald-500 text-black font-black px-4 rounded-xl text-[9px] uppercase active:scale-95 transition-all">Copiar</button></div></div>`;
+                if(d.whatsapp) box.innerHTML += `<div class="space-y-1"><p class="text-[9px] text-zinc-500 uppercase font-black">WhatsApp</p><div class="flex gap-2"><input type="text" readonly value="${escapeHtml(d.whatsapp)}" class="bg-zinc-950 p-3 rounded-xl flex-1 text-xs font-bold text-white border border-zinc-800"><button onclick="copyAndClose(${jsArg(d.whatsapp)})" class="bg-emerald-500 text-black font-black px-4 rounded-xl text-[9px] uppercase active:scale-95 transition-all">Copiar</button></div></div>`;
+                if(d.email) box.innerHTML += `<div class="space-y-1 mt-4"><p class="text-[9px] text-zinc-500 uppercase font-black">E-mail</p><div class="flex gap-2"><input type="text" readonly value="${escapeHtml(d.email)}" class="bg-zinc-950 p-3 rounded-xl flex-1 text-xs font-bold text-white border border-zinc-800"><button onclick="copyAndClose(${jsArg(d.email)})" class="bg-emerald-500 text-black font-black px-4 rounded-xl text-[9px] uppercase active:scale-95 transition-all">Copiar</button></div></div>`;
                 if(d.displayName) {
-                    box.innerHTML += `<div class="space-y-1 mt-4"><p class="text-[9px] text-zinc-500 uppercase font-black">Colecionador</p><div class="display-name-box"><p class="display-name-text font-bold uppercase text-center">${d.displayName}</p></div></div>`;
+                    box.innerHTML += `<div class="space-y-1 mt-4"><p class="text-[9px] text-zinc-500 uppercase font-black">Colecionador</p><div class="display-name-box"><p class="display-name-text font-bold uppercase text-center">${escapeHtml(d.displayName)}</p></div></div>`;
                 }
             }
             document.getElementById('contactModal').style.display = 'flex';
@@ -3744,15 +3767,15 @@
             const dropdown = document.getElementById('categoryDropdown');
             const categoriaAtual = document.getElementById('hwCategory').value;
             const contagem = {};
-            todosCarros.forEach(car => { contagem[car.category] = (contagem[car.category] || 0) + (car.qty || 1); });
+            todosCarros.forEach(car => { contagem[car.category] = (contagem[car.category] || 0) + (Number(car.qty) || 1); });
             let html = '<div class="p-2 space-y-1">';
             categorias.forEach(cat => {
                 const isSelected = categoriaAtual === cat.value;
                 const count = contagem[cat.value] || 0;
-                const countText = count > 0 ? `<span class="text-[8px] ${cat.color} ml-2">(${count})</span>` : '';
-                html += `<div onclick="selectCategory('${cat.value}', '${cat.label}')" class="category-option flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${isSelected ? cat.bg + ' border ' + cat.border : 'hover:bg-zinc-800/50'}"><div class="flex items-center gap-3"><span class="text-lg">${cat.icon}</span><div><p class="text-[10px] font-black uppercase ${cat.color}">${cat.label}${countText}</p><p class="text-[7px] text-zinc-500">${cat.description}</p></div></div>${isSelected ? '<span class="text-yellow-400 text-sm">✓</span>' : ''}</div>`;
+                const countText = count > 0 ? `<span class="text-[8px] ${escapeHtml(cat.color)} ml-2">(${count})</span>` : '';
+                html += `<div onclick="selectCategory(${jsArg(cat.value)}, ${jsArg(cat.label)})" class="category-option flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${isSelected ? cat.bg + ' border ' + cat.border : 'hover:bg-zinc-800/50'}"><div class="flex items-center gap-3"><span class="text-lg">${escapeHtml(cat.icon)}</span><div><p class="text-[10px] font-black uppercase ${escapeHtml(cat.color)}">${escapeHtml(cat.label)}${countText}</p><p class="text-[7px] text-zinc-500">${escapeHtml(cat.description)}</p></div></div>${isSelected ? '<span class="text-yellow-400 text-sm">✓</span>' : ''}</div>`;
             });
-            const totalItens = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
+            const totalItens = todosCarros.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
             const totalCategorias = Object.keys(contagem).length;
             html += `<div class="mt-3 pt-3 border-t border-zinc-800"><div class="flex justify-between text-[8px] text-zinc-500 px-2"><span>📊 Total: ${totalItens} itens</span><span>🏷️ ${totalCategorias} categorias</span></div></div></div>`;
             dropdown.innerHTML = html;
@@ -3760,7 +3783,7 @@
 
         window.selectCategory = function(value, label) {
             document.getElementById('hwCategory').value = value;
-            document.getElementById('selectedCategoryText').innerHTML = label;
+            document.getElementById('selectedCategoryText').innerHTML = escapeHtml(label);
             document.getElementById('categoryDropdown').style.display = 'none';
             const categoria = categorias.find(c => c.value === value);
             showToast(`Categoria: ${label} ${categoria?.icon || ''}`, "🏷️");
@@ -3795,14 +3818,14 @@
                 let html = '';
                 if (topSeries.length > 0) {
                     html += `<div class="p-2 border-b border-zinc-800"><p class="text-[8px] text-zinc-500 uppercase tracking-widest mb-2 px-2">🔥 MAIS USADAS</p>`;
-                    topSeries.forEach(({ serie, count }) => { html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${serie}"><span class="text-[9px] font-black uppercase text-white">${serie}</span><span class="text-[8px] text-emerald-400">${count}x</span></div>`; });
+                    topSeries.forEach(({ serie, count }) => { html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${escapeHtml(serie)}"><span class="text-[9px] font-black uppercase text-white">${escapeHtml(serie)}</span><span class="text-[8px] text-emerald-400">${count}x</span></div>`; });
                     html += `</div>`;
                 }
                 html += `<div class="p-2"><p class="text-[8px] text-zinc-500 uppercase tracking-widest mb-2 px-2">📋 SÉRIES COMUNS</p>`;
                 seriesComuns.slice(0, 8).forEach(serie => {
                     const count = seriesCount[serie] || 0;
                     const countText = count > 0 ? `<span class="text-[8px] text-emerald-400 ml-2">(${count})</span>` : '';
-                    html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${serie}"><span class="text-[9px] font-black uppercase text-white">${serie}</span>${countText}</div>`;
+                    html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${escapeHtml(serie)}"><span class="text-[9px] font-black uppercase text-white">${escapeHtml(serie)}</span>${countText}</div>`;
                 });
                 html += `</div><div class="p-2 text-center text-[8px] text-zinc-500 border-t border-zinc-800">🔍 Digite para ver mais sugestões...</div>`;
                 box.innerHTML = html;
@@ -3815,16 +3838,16 @@
                 filtradas.slice(0, 10).forEach(serie => {
                     const count = seriesCount[serie] || 0;
                     const countText = count > 0 ? `<span class="text-[8px] text-emerald-400 ml-2">(${count})</span>` : '';
-                    html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${serie}"><span class="text-[9px] font-black uppercase text-white">${serie}</span>${countText}</div>`;
+                    html += `<div class="flex items-center justify-between p-2 rounded-lg cursor-pointer hover:bg-zinc-800/50 transition-all series-suggestion" data-value="${escapeHtml(serie)}"><span class="text-[9px] font-black uppercase text-white">${escapeHtml(serie)}</span>${countText}</div>`;
                 });
                 html += `</div>`;
                 if (!seriesComuns.includes(valor) && valor.length > 2) {
-                    html += `<div class="p-3 text-center border-t border-zinc-800"><button onclick="adicionarNovaSerie('${valor}')" class="w-full text-[9px] font-black uppercase text-emerald-400 hover:text-emerald-300 transition-all">✨ Adicionar "${valor}" à lista</button></div>`;
+                    html += `<div class="p-3 text-center border-t border-zinc-800"><button onclick="adicionarNovaSerie(${jsArg(valor)})" class="w-full text-[9px] font-black uppercase text-emerald-400 hover:text-emerald-300 transition-all">✨ Adicionar "${escapeHtml(valor)}" à lista</button></div>`;
                 }
                 box.innerHTML = html;
                 box.style.display = 'block';
             } else if (valor.length > 2) {
-                box.innerHTML = `<div class="p-4 text-center"><p class="text-[9px] text-zinc-400 mb-2">Nenhuma série encontrada</p><button onclick="adicionarNovaSerie('${valor}')" class="text-[9px] font-black uppercase text-emerald-400 hover:text-emerald-300 transition-all">✨ Adicionar "${valor}" como nova série</button></div>`;
+                box.innerHTML = `<div class="p-4 text-center"><p class="text-[9px] text-zinc-400 mb-2">Nenhuma série encontrada</p><button onclick="adicionarNovaSerie(${jsArg(valor)})" class="text-[9px] font-black uppercase text-emerald-400 hover:text-emerald-300 transition-all">✨ Adicionar "${escapeHtml(valor)}" como nova série</button></div>`;
                 box.style.display = 'block';
             } else {
                 box.style.display = 'none';
