@@ -2139,18 +2139,143 @@
         // Publica/atualiza o retrato público da coleção e devolve o link.
         // Usado pelo QR Code, pelo WhatsApp e pelo copiar link, para a
         // página pública nunca ficar desatualizada.
+
+        // ===== RETRATO PÚBLICO LEVE (sem Storage) =====
+        // A página pública copia as fotos para um único documento
+        // publicCollections/{uid}, que tem limite de 1 MiB no Firestore.
+        // Para a publicação nunca falhar por tamanho, o retrato público
+        // guarda miniaturas leves geradas no canvas (a foto original da
+        // garagem não é alterada). Se ainda assim passar do teto, a
+        // miniatura encolhe em níveis; no limite, fotos são omitidas do
+        // retrato (os dados do modelo continuam lá).
+        const LIMITE_DOC_PUBLICO = 900 * 1024;
+        const NIVEIS_MINIATURA_PUBLICA = [
+            { lado: 240, qualidade: 0.55 },
+            { lado: 180, qualidade: 0.45 },
+            { lado: 140, qualidade: 0.40 },
+            { lado: 110, qualidade: 0.35 },
+            { lado: 90,  qualidade: 0.30 }
+        ];
+
+        // Estimativa conservadora do tamanho do documento no Firestore:
+        // JSON (base64 é ASCII, 1 byte por caractere) + folga por item.
+        function estimarTamanhoDocumentoPublico(displayName, carrosPublicos) {
+            const json = JSON.stringify({
+                displayName: displayName || '',
+                totalCarros: carrosPublicos.length,
+                totalUnidades: 0,
+                carros: carrosPublicos,
+                updatedAt: 0
+            });
+            return json.length + carrosPublicos.length * 64 + 256;
+        }
+
+        // Última garantia de teto: omite as maiores fotos do retrato
+        // até caber. Só mexe na cópia pública, nunca na garagem.
+        function aplicarTetoDocumentoPublico(displayName, carrosPublicos, limite) {
+            const teto = limite || LIMITE_DOC_PUBLICO;
+            let tamanho = estimarTamanhoDocumentoPublico(displayName, carrosPublicos);
+            if (tamanho <= teto) return carrosPublicos;
+            const porTamanho = carrosPublicos
+                .map((c, i) => ({ i, len: (c.photo || '').length }))
+                .filter(x => x.len > 0)
+                .sort((a, b) => b.len - a.len);
+            for (const item of porTamanho) {
+                if (tamanho <= teto) break;
+                tamanho -= item.len;
+                carrosPublicos[item.i] = { ...carrosPublicos[item.i], photo: '' };
+            }
+            return carrosPublicos;
+        }
+
+        // Gera a miniatura de uma foto. Devolve:
+        // - a própria URL, se já for https (nada a comprimir);
+        // - a miniatura data:image/jpeg, se conseguir gerar;
+        // - null, se falhar (quem chama decide o substituto seguro).
+        function gerarMiniaturaPublica(photo, lado, qualidade) {
+            return new Promise((resolve) => {
+                try {
+                    if (typeof photo !== 'string' || !photo) return resolve('');
+                    if (photo.startsWith('https://')) {
+                        return resolve(photo.length <= 2000 ? photo : '');
+                    }
+                    if (!photo.startsWith('data:image/')) return resolve('');
+                    const img = new Image();
+                    const timer = setTimeout(() => resolve(null), 5000);
+                    img.onload = () => {
+                        clearTimeout(timer);
+                        try {
+                            const escala = Math.min(1, lado / Math.max(img.width, img.height));
+                            const canvas = document.createElement('canvas');
+                            canvas.width = Math.max(1, Math.round(img.width * escala));
+                            canvas.height = Math.max(1, Math.round(img.height * escala));
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, canvas.width, canvas.height);
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                            const miniatura = canvas.toDataURL('image/jpeg', qualidade);
+                            // Se a "miniatura" ficou maior que uma original
+                            // já pequena, a original é melhor e mais leve.
+                            if (miniatura.length >= photo.length && photo.length < 30000) {
+                                return resolve(photo);
+                            }
+                            resolve(miniatura);
+                        } catch (e) { resolve(null); }
+                    };
+                    img.onerror = () => { clearTimeout(timer); resolve(null); };
+                    img.src = photo;
+                } catch (e) { resolve(null); }
+            });
+        }
+
+        // Monta a lista pública com miniaturas, descendo de nível até
+        // caber no teto. Falha numa foto nunca quebra a publicação:
+        // usa a original só se ela já for pequena, senão omite a foto.
+        async function montarCarrosPublicos(displayName, carros) {
+            const base = carros.map(c => ({
+                model: String(c.model || '').slice(0, 200),
+                series: String(c.series || '').slice(0, 200),
+                category: String(c.category || '').slice(0, 60),
+                qty: Number(c.qty) || 1,
+                photo: ''
+            }));
+            for (const nivel of NIVEIS_MINIATURA_PUBLICA) {
+                const publicos = base.map(c => ({ ...c }));
+                for (let i = 0; i < carros.length; i += 8) {
+                    const lote = carros.slice(i, i + 8);
+                    const miniaturas = await Promise.all(
+                        lote.map(c => gerarMiniaturaPublica(c.photo, nivel.lado, nivel.qualidade))
+                    );
+                    miniaturas.forEach((miniatura, j) => {
+                        const original = carros[i + j].photo;
+                        if (miniatura !== null) {
+                            publicos[i + j].photo = miniatura;
+                        } else if (typeof original === 'string' &&
+                                   original.startsWith('data:image/') &&
+                                   original.length < 30000) {
+                            publicos[i + j].photo = original;
+                        } else {
+                            publicos[i + j].photo = '';
+                        }
+                    });
+                }
+                if (estimarTamanhoDocumentoPublico(displayName, publicos) <= LIMITE_DOC_PUBLICO) {
+                    return publicos;
+                }
+                if (nivel === NIVEIS_MINIATURA_PUBLICA[NIVEIS_MINIATURA_PUBLICA.length - 1]) {
+                    return aplicarTetoDocumentoPublico(displayName, publicos);
+                }
+            }
+        }
+
         async function publicarColecaoPublica(user) {
             const perfilRef = doc(db, "perfis", user.uid);
             const perfilDoc = await getDoc(perfilRef);
-            const displayName = perfilDoc.exists() ? perfilDoc.data().displayName : "Colecionador";
-            const totalUnidades = todosCarros.reduce((acc, c) => acc + (c.qty || 1), 0);
-            const carrosPublicos = todosCarros.map(c => ({
-                model: c.model,
-                series: c.series || '',
-                category: c.category,
-                qty: c.qty || 1,
-                photo: c.photo
-            }));
+            const displayName = String(
+                (perfilDoc.exists() && perfilDoc.data().displayName) || "Colecionador"
+            ).slice(0, 200);
+            const totalUnidades = todosCarros.reduce((acc, c) => acc + (Number(c.qty) || 1), 0);
+            const carrosPublicos = await montarCarrosPublicos(displayName, todosCarros);
             const publicRef = doc(db, "publicCollections", user.uid);
             await setDoc(publicRef, {
                 displayName: displayName,
