@@ -2467,6 +2467,232 @@
             }, 1500);
         }
 
+
+        // ====== CATALOGO COMUNITARIO DE MINIATURAS ======
+        // Banco de modelos sem dono: conforme os usuarios cadastram, o modelo
+        // (nome, serie, categoria, foto, cor dominante e tokens de busca)
+        // entra na colecao "catalogo", legivel por qualquer usuario logado.
+        // NUNCA grava uid, e-mail, whatsapp ou qualquer dado do dono: as
+        // sugestoes do cadastro leem daqui, sem expor a colecao de ninguem.
+        // A busca de TROCAS continua na collectionGroup "miniaturas",
+        // somente negociaveis e com contato do dono, como antes.
+        //
+        // ID deterministico: slug de modelo+serie+categoria + hash da chave
+        // completa + cor dominante da foto. A cor no ID separa variacoes de
+        // cor com mesmo nome/serie (ex.: SF90 Stradale preta e azul viram
+        // duas entradas e as duas aparecem nas sugestoes), sem duplicar uma
+        // entrada por usuario/foto: quem cadastra a mesma variacao cai no
+        // mesmo documento. Foto ausente/ilegivel = cor vazia, entrada unica.
+        // CATALOGO-LOGICA-INICIO (logica pura, testavel fora do navegador)
+        function catalogoId(model, series, category, cor) {
+            const chave = normalizeSearchText(`${model || ''} ${series || ''} ${category || ''}`);
+            const slug = chave.toLowerCase().replace(/ /g, '-').slice(0, 80).replace(/-+$/, '') || 'modelo';
+            let hash = 0x811c9dc5;
+            const textoHash = `${chave}|${cor || ''}`;
+            for (let i = 0; i < textoHash.length; i++) {
+                hash ^= textoHash.charCodeAt(i);
+                hash = Math.imul(hash, 0x01000193) >>> 0;
+            }
+            return `${slug}-${hash.toString(36)}${cor ? '-' + cor : ''}`;
+        }
+
+        // Documento do catalogo: somente estes campos, nenhum de dono.
+        function montarDocumentoCatalogo(model, series, category, photo, cor) {
+            const agora = Date.now();
+            return {
+                model: String(model || '').slice(0, 200),
+                series: String(series || '').slice(0, 200),
+                category: String(category || '').slice(0, 60),
+                photo: typeof photo === 'string' ? photo : '',
+                cor: cor || '',
+                searchTokens: buildSearchTokens(model, series, category),
+                modelSearch: normalizeSearchText(model),
+                cadastros: 1,
+                createdAt: agora,
+                updatedAt: agora
+            };
+        }
+
+        // Classifica uma cor media RGB num balde simples de cor.
+        function classificarCor(r, g, b) {
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const luz = (max + min) / 2;
+            if (max < 45) return 'preto';
+            if (min > 215) return 'branco';
+            if (max - min < 28) return luz > 170 ? 'prata' : 'cinza';
+            let matiz;
+            if (max === r) matiz = ((g - b) / (max - min)) % 6;
+            else if (max === g) matiz = (b - r) / (max - min) + 2;
+            else matiz = (r - g) / (max - min) + 4;
+            matiz = matiz * 60;
+            if (matiz < 0) matiz += 360;
+            if (matiz < 15 || matiz >= 345) return luz < 90 ? 'marrom' : 'vermelho';
+            if (matiz < 45) return luz < 80 ? 'marrom' : 'laranja';
+            if (matiz < 70) return 'amarelo';
+            if (matiz < 165) return 'verde';
+            if (matiz < 200) return 'turquesa';
+            if (matiz < 260) return 'azul';
+            if (matiz < 300) return 'roxo';
+            return 'rosa';
+        }
+        // CATALOGO-LOGICA-FIM
+
+        // Cor dominante da foto, ignorando o fundo branco da cartela.
+        // Devolve '' se nao der para amostrar (foto https, erro, etc.).
+        function corDominanteFoto(photo) {
+            return new Promise((resolve) => {
+                try {
+                    if (typeof photo !== 'string' || !photo.startsWith('data:image/')) return resolve('');
+                    const img = new Image();
+                    const timer = setTimeout(() => resolve(''), 5000);
+                    img.onload = () => {
+                        clearTimeout(timer);
+                        try {
+                            const lado = 32;
+                            const canvas = document.createElement('canvas');
+                            canvas.width = lado;
+                            canvas.height = lado;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, lado, lado);
+                            const pixels = ctx.getImageData(0, 0, lado, lado).data;
+                            let r = 0, g = 0, b = 0, n = 0;
+                            for (let i = 0; i < pixels.length; i += 4) {
+                                const pr = pixels[i], pg = pixels[i + 1], pb = pixels[i + 2];
+                                if (pr > 235 && pg > 235 && pb > 235) continue; // fundo branco
+                                r += pr; g += pg; b += pb; n++;
+                            }
+                            if (n < 20) return resolve('');
+                            resolve(classificarCor(r / n, g / n, b / n));
+                        } catch (e) { resolve(''); }
+                    };
+                    img.onerror = () => { clearTimeout(timer); resolve(''); };
+                    img.src = photo;
+                } catch (e) { resolve(''); }
+            });
+        }
+
+        // Foto leve para o catalogo: miniatura de ate 480px reaproveitando
+        // gerarMiniaturaPublica; se ainda ficar grande, desce um nivel.
+        // Falha de foto nunca impede a semeadura: entra sem foto.
+        async function fotoParaCatalogo(photo) {
+            try {
+                if (typeof photo !== 'string' || !photo) return { photo: '', cor: '' };
+                if (photo.startsWith('https://')) {
+                    return { photo: photo.length <= 2000 ? photo : '', cor: '' };
+                }
+                if (!photo.startsWith('data:image/')) return { photo: '', cor: '' };
+                let miniatura = await gerarMiniaturaPublica(photo, 480, 0.65);
+                if (miniatura && miniatura.length > 160000) {
+                    miniatura = await gerarMiniaturaPublica(photo, 320, 0.5);
+                }
+                const fotoFinal = miniatura !== null && miniatura
+                    ? miniatura
+                    : (photo.length < 30000 ? photo : '');
+                const cor = fotoFinal ? await corDominanteFoto(fotoFinal) : '';
+                return { photo: fotoFinal, cor };
+            } catch (e) {
+                return { photo: '', cor: '' };
+            }
+        }
+
+        // Semeia/atualiza o modelo no catalogo, em segundo plano e silencioso:
+        // qualquer falha aqui nunca trava nem quebra o cadastro do usuario.
+        // So cria se nao existir; se ja existir, nunca sobrescreve a foto
+        // (so preenche se a entrada estava sem foto) e, quando contar=true
+        // (cadastro novo de verdade), incrementa o contador de cadastros.
+        async function semearCatalogo(model, series, category, photo, { contar = false } = {}) {
+            try {
+                if (!auth.currentUser || !model) return;
+                const { photo: foto, cor } = await fotoParaCatalogo(photo);
+                const ref = doc(db, "catalogo", catalogoId(model, series, category, cor));
+                const snap = await getDoc(ref);
+                if (!snap.exists()) {
+                    await setDoc(ref, montarDocumentoCatalogo(model, series, category, foto, cor));
+                    return;
+                }
+                const atual = snap.data();
+                const patch = {};
+                if (contar) patch.cadastros = increment(1);
+                if (!atual.photo && foto) { patch.photo = foto; patch.cor = cor; }
+                if (Object.keys(patch).length === 0) return;
+                patch.updatedAt = Date.now();
+                await updateDoc(ref, patch);
+            } catch (e) {
+                console.warn('Catalogo comunitario indisponivel (cadastro nao afetado):', e);
+            }
+        }
+
+        // Backfill preguicoso do catalogo: ao carregar a garagem, semeia os
+        // modelos do proprio usuario que ainda nao estao no catalogo, em
+        // lotes pequenos, uma vez por sessao por documento, silencioso.
+        // Assim o catalogo nasce populado com as colecoes existentes
+        // conforme cada usuario abre o app.
+        const catalogoSemeadoSessao = new Set();
+        let catalogoBackfillAgendado = false;
+        function agendarBackfillCatalogo() {
+            if (catalogoBackfillAgendado) return;
+            catalogoBackfillAgendado = true;
+            setTimeout(async () => {
+                catalogoBackfillAgendado = false;
+                const user = auth.currentUser;
+                if (!user) return;
+                const pendentes = todosCarros.filter(c =>
+                    c.id && c.model && !catalogoSemeadoSessao.has(`${user.uid}/${c.id}`)
+                );
+                for (let i = 0; i < pendentes.length; i += 5) {
+                    const lote = pendentes.slice(i, i + 5);
+                    await Promise.allSettled(lote.map(async (car) => {
+                        catalogoSemeadoSessao.add(`${user.uid}/${car.id}`);
+                        await semearCatalogo(car.model, car.series, car.category, car.photo);
+                    }));
+                }
+            }, 2500);
+        }
+
+        // Busca no catalogo: query indexada de tokens e, como complemento,
+        // varredura paginada com teto de leitura (mesmo padrao da comunidade).
+        async function buscarCatalogo(termoNormalizado, tetoFallback = 500) {
+            const encontrados = new Map();
+            const adicionar = (docs) => docs.forEach(d => {
+                encontrados.set(d.id, { ...d.data(), catalogoId: d.id });
+            });
+
+            const primeiraPalavra = termoNormalizado.split(' ')[0] || '';
+            if (primeiraPalavra.length >= 3) {
+                try {
+                    const snapTokens = await getDocs(query(
+                        collection(db, "catalogo"),
+                        where("searchTokens", "array-contains", primeiraPalavra),
+                        limit(300)
+                    ));
+                    adicionar(snapTokens.docs);
+                } catch (e) {
+                    console.warn('Busca no catalogo por tokens indisponivel, usando varredura:', e);
+                }
+            }
+
+            try {
+                let ultimo = null;
+                let lidos = 0;
+                while (lidos < tetoFallback) {
+                    const lote = Math.min(200, tetoFallback - lidos);
+                    const restricoes = [];
+                    if (ultimo) restricoes.push(startAfter(ultimo));
+                    restricoes.push(limit(lote));
+                    const snap = await getDocs(query(collection(db, "catalogo"), ...restricoes));
+                    if (snap.empty) break;
+                    adicionar(snap.docs);
+                    lidos += snap.docs.length;
+                    ultimo = snap.docs[snap.docs.length - 1];
+                    if (snap.docs.length < lote) break;
+                }
+            } catch (e) {
+                console.warn('Varredura do catalogo falhou:', e);
+            }
+
+            return [...encontrados.values()];
+        }
+
         let qrCodeInstance = null;
         let qrCodeLink = '';
 
@@ -3040,6 +3266,7 @@
                     createdAt: Date.now()
                 };
                 todosCarros.unshift(novoCarro);
+                semearCatalogo(modelo, serie, categoria, photo, { contar: true });
                 renderGaragemPaginada();
                 showToast(`Nova variação de "${modelo}" salva!`, "📸");
                 vibrate();
@@ -3884,6 +4111,7 @@
                             if (!document.getElementById('sectionCaca').classList.contains('hidden')) renderCaca();
                             if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
                             agendarBackfillSearchTokens();
+                            agendarBackfillCatalogo();
                         });
                     }
                 }
@@ -3905,56 +4133,28 @@
             try {
                 const resultadosLocais = todosCarros.filter(car => matchSearchText(car, searchVal));
                 
-                if (resultadosLocais.length > 0 && !isGlobal) {
-                    // Agrupar por modelo
-                    const modelosAgrupados = {};
-                    resultadosLocais.forEach(car => {
-                        const key = car.model.toUpperCase();
-                        if (!modelosAgrupados[key]) {
-                            modelosAgrupados[key] = [];
-                        }
-                        modelosAgrupados[key].push(car);
+                let results;
+                if (isGlobal) {
+                    // Trocas: continua buscando so negociaveis, com dono.
+                    results = await buscarDocumentosComunidade(searchVal, {
+                        somenteNegociaveis: true,
+                        tetoFallback: 500
                     });
-                    
-                    let html = '';
-                    Object.keys(modelosAgrupados).forEach(modeloKey => {
-                        const variacoesDoModelo = modelosAgrupados[modeloKey];
-                        const variacoesMostrar = variacoesDoModelo.slice(0, 3);
-                        
-                        variacoesMostrar.forEach((item) => {
-                            const seriesText = item.series ? item.series : 'Sem série';
-                            const onclickAttr = isGlobal ? 
-                                `selectGlobal(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')}, ${jsArg(item.ownerId || '')})` :
-                                `selectNew(${jsArg(item.model)}, ${jsArg(item.photo || '')}, ${jsArg(item.series || '')}, ${jsArg(item.category || 'MAINLINE')})`;
-                            
-                            html += `<div class="flex items-center gap-4 p-4 border-b border-zinc-900/50 cursor-pointer hover:bg-zinc-800/50 transition-all" onclick="${onclickAttr}">
-                                <img src="${safePhotoSrc(item.photo)}" class="w-12 h-12 rounded-xl object-cover shadow-md">
-                                <div class="text-[10px] font-black uppercase flex-1">
-                                    <p class="text-white">${escapeHtml(item.model)}</p>
-                                    <p class="text-yellow-500 mt-0.5 text-[8px]">
-                                        ${escapeHtml(seriesText)} • ${escapeHtml(item.category || 'MAINLINE')}
-                                        ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
-                                    </p>
-                                </div>
-                            </div>`;
-                        });
+                } else {
+                    // Cadastro: sugestoes vem do catalogo comunitario (sem
+                    // dono), mescladas com os modelos da propria garagem.
+                    const doCatalogo = await buscarCatalogo(searchVal, 500);
+                    const vistos = new Set();
+                    results = [...resultadosLocais, ...doCatalogo].filter(item => {
+                        if (!item || !item.model) return false;
+                        const chave = `${normalizeSearchText(item.model)}|${normalizeSearchText(item.series)}|${normalizeSearchText(item.category)}|${item.cor || ''}|${String(item.photo || '').slice(0, 64)}`;
+                        if (vistos.has(chave)) return false;
+                        vistos.add(chave);
+                        return true;
                     });
-                    
-                    sugBox.innerHTML = html;
-                    sugBox.style.display = 'block';
-                    return;
                 }
                 
-                if (!isGlobal && resultadosLocais.length > 0) {
-                    return;
-                }
-                
-                let results = await buscarDocumentosComunidade(searchVal, {
-                    somenteNegociaveis: isGlobal,
-                    tetoFallback: 500
-                });
-                
-                results = results.filter(data => matchSearchText(data, searchVal));
+                results = results.filter(data => data && data.model && matchSearchText(data, searchVal));
                 
                 if (isGlobal) {
                     results = results.filter(data => data.negotiable === true);
@@ -3985,7 +4185,7 @@
                             <div class="text-[10px] font-black uppercase flex-1">
                                 <p class="text-white">${escapeHtml(item.model)}</p>
                                 <p class="text-yellow-500 mt-0.5 text-[8px]">
-                                    ${escapeHtml(seriesText)} • ${escapeHtml(item.category || 'MAINLINE')}
+                                    ${escapeHtml(seriesText)} • ${escapeHtml(item.category || 'MAINLINE')}${item.cor ? ` • ${escapeHtml(item.cor)}` : ''}
                                     ${variacoesDoModelo.length > 1 ? ` <span class="text-zinc-500">(${variacoesDoModelo.length} variações)</span>` : ''}
                                 </p>
                             </div>
@@ -4149,6 +4349,8 @@
                     modelSearch: modelSearch
                 });
                 
+                const fotoAtualEdicao = (todosCarros.find(c => c.id === editingCarId) || {}).photo || '';
+                semearCatalogo(newModel, newSeries, newCategory, fotoAtualEdicao);
                 const index = todosCarros.findIndex(c => c.id === editingCarId);
                 if (index !== -1) {
                     todosCarros[index] = { ...todosCarros[index], model: newModel, series: newSeries, category: newCategory, qty: newQty, searchTokens: searchTokens, modelSearch: modelSearch };
@@ -4806,6 +5008,7 @@
                     if (!document.getElementById('sectionCaca').classList.contains('hidden')) renderCaca();
                     if (document.getElementById('contentMeus').style.display !== 'none') { renderNegociosPaginados(); }
                     agendarBackfillSearchTokens();
+                    agendarBackfillCatalogo();
                 });
             } else {
                 document.getElementById('authScreen').style.display = 'flex';
