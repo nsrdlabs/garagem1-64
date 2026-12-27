@@ -373,6 +373,11 @@
             object-fit: contain;
             border-radius: 12px;
             box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-user-drag: none;
+            will-change: transform;
         }
         
         /* ====== SETAS DE NAVEGAÇÃO MELHORADAS ====== */
@@ -671,7 +676,7 @@
         <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
         <div class="lightbox-close" onclick="fecharLightbox()">✕</div>
         <div class="lightbox-nav lightbox-nav-left" onclick="event.stopPropagation(); mudarImagem(-1)"></div>
-        <img id="lightboxImg" class="lightbox-img" src="" alt="Visualização">
+        <img id="lightboxImg" class="lightbox-img" src="" alt="Visualização" draggable="false">
         <div class="lightbox-nav lightbox-nav-right" onclick="event.stopPropagation(); mudarImagem(1)"></div>
         <div class="lightbox-info">
             <div class="modelo" id="lightboxModelo">-</div>
@@ -805,6 +810,7 @@
             const car = lightboxList[lightboxIndex];
             if (!car) return;
             
+            resetLightboxZoom();
             document.getElementById('lightboxImg').src = safePhotoUrl(car.photo);
             document.getElementById('lightboxModelo').textContent = car.model || 'Modelo';
             document.getElementById('lightboxCategoria').textContent = `${car.category}${car.series ? ` • ${car.series}` : ''}`;
@@ -816,6 +822,7 @@
 
         window.fecharLightbox = function(event) {
             if (event && event.target !== event.currentTarget) return;
+            resetLightboxZoom();
             document.getElementById('lightbox').classList.remove('active');
             document.body.style.overflow = '';
         };
@@ -826,11 +833,87 @@
             lightboxIndex = (lightboxIndex + direcao + lightboxList.length) % lightboxList.length;
             const car = lightboxList[lightboxIndex];
             
+            resetLightboxZoom();
             document.getElementById('lightboxImg').src = safePhotoUrl(car.photo);
             document.getElementById('lightboxModelo').textContent = car.model || 'Modelo';
             document.getElementById('lightboxCategoria').textContent = `${car.category}${car.series ? ` • ${car.series}` : ''}`;
             document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${lightboxList.length}`;
         };
+
+
+        // ====== ZOOM DO LIGHTBOX (pinça, arrastar, toque duplo, roda) ======
+        const lbZoom = { escala: 1, x: 0, y: 0, ponteiros: new Map(), distInicial: 0, escalaInicial: 1, ultimoToque: 0, moveu: false };
+        function lbAplicarZoom(animar) {
+            const img = document.getElementById('lightboxImg');
+            if (!img) return;
+            const maxX = Math.max(0, (lbZoom.escala - 1) * img.clientWidth / 2);
+            const maxY = Math.max(0, (lbZoom.escala - 1) * img.clientHeight / 2);
+            lbZoom.x = Math.min(maxX, Math.max(-maxX, lbZoom.x));
+            lbZoom.y = Math.min(maxY, Math.max(-maxY, lbZoom.y));
+            img.style.transition = animar ? 'transform 0.25s ease' : 'none';
+            img.style.transform = `translate(${lbZoom.x}px, ${lbZoom.y}px) scale(${lbZoom.escala})`;
+            img.style.cursor = lbZoom.escala > 1 ? 'grab' : 'zoom-in';
+        }
+        window.resetLightboxZoom = function() {
+            lbZoom.escala = 1; lbZoom.x = 0; lbZoom.y = 0; lbZoom.ponteiros.clear();
+            lbAplicarZoom(false);
+        };
+        (function ativarZoomLightbox() {
+            const img = document.getElementById('lightboxImg');
+            if (!img) return;
+            img.addEventListener('pointerdown', function(e) {
+                img.setPointerCapture(e.pointerId);
+                lbZoom.ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                lbZoom.moveu = false;
+                if (lbZoom.ponteiros.size === 2) {
+                    const p = [...lbZoom.ponteiros.values()];
+                    lbZoom.distInicial = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+                    lbZoom.escalaInicial = lbZoom.escala;
+                }
+            });
+            img.addEventListener('pointermove', function(e) {
+                const anterior = lbZoom.ponteiros.get(e.pointerId);
+                if (!anterior) return;
+                const dx = e.clientX - anterior.x, dy = e.clientY - anterior.y;
+                if (Math.abs(dx) + Math.abs(dy) > 2) lbZoom.moveu = true;
+                lbZoom.ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (lbZoom.ponteiros.size === 2 && lbZoom.distInicial > 0) {
+                    const p = [...lbZoom.ponteiros.values()];
+                    const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+                    lbZoom.escala = Math.min(4, Math.max(1, lbZoom.escalaInicial * dist / lbZoom.distInicial));
+                    if (lbZoom.escala === 1) { lbZoom.x = 0; lbZoom.y = 0; }
+                    lbAplicarZoom(false);
+                } else if (lbZoom.ponteiros.size === 1 && lbZoom.escala > 1) {
+                    lbZoom.x += dx; lbZoom.y += dy;
+                    lbAplicarZoom(false);
+                }
+            });
+            function soltarPonteiro(e) {
+                const eraUnico = lbZoom.ponteiros.size === 1;
+                lbZoom.ponteiros.delete(e.pointerId);
+                if (lbZoom.ponteiros.size < 2) lbZoom.distInicial = 0;
+                if (eraUnico && !lbZoom.moveu && e.type === 'pointerup') {
+                    const agora = Date.now();
+                    if (agora - lbZoom.ultimoToque < 300) {
+                        lbZoom.ultimoToque = 0;
+                        if (lbZoom.escala > 1) { lbZoom.escala = 1; lbZoom.x = 0; lbZoom.y = 0; }
+                        else lbZoom.escala = 2;
+                        lbAplicarZoom(true);
+                    } else {
+                        lbZoom.ultimoToque = agora;
+                    }
+                }
+            }
+            img.addEventListener('pointerup', soltarPonteiro);
+            img.addEventListener('pointercancel', soltarPonteiro);
+            img.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                lbZoom.escala = Math.min(4, Math.max(1, lbZoom.escala * (e.deltaY < 0 ? 1.15 : 0.87)));
+                if (lbZoom.escala === 1) { lbZoom.x = 0; lbZoom.y = 0; }
+                lbAplicarZoom(false);
+            }, { passive: false });
+            img.addEventListener('dragstart', function(e) { e.preventDefault(); });
+        })();
 
         // Fechar com tecla ESC
         document.addEventListener('keydown', function(e) {

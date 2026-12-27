@@ -1,5 +1,5 @@
 // ====== SERVICE WORKER ======
-const CACHE_NAME = 'garagem164-v12';
+const CACHE_NAME = 'garagem164-v13';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
