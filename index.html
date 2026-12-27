@@ -2215,7 +2215,7 @@
             if (window.CACA_FOTOS || cacaFotosCarregando || cacaFotosFalhou) return;
             cacaFotosCarregando = true;
             const script = document.createElement('script');
-            script.src = 'caca-fotos.js';
+            script.src = 'caca-fotos.js?v=71';
             script.onload = () => { cacaFotosCarregando = false; renderCaca(); };
             script.onerror = () => { cacaFotosCarregando = false; cacaFotosFalhou = true; renderCaca(); };
             document.head.appendChild(script);
